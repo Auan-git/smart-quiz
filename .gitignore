@@ -1,0 +1,10 @@
+# 本地/临时文件
+.claude/
+_syntax_check.js
+_check_script.js
+node_modules/
+
+# 编辑器/系统
+.vscode/
+.DS_Store
+Thumbs.db

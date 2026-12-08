@@ -1,0 +1,58 @@
+schema_version: 1
+request_id: eval-report-20261129
+created_at: 2026-11-29T17:40:00+08:00
+updated_at: 2026-11-29T17:45:00+08:00
+
+entry_type: full_pipeline
+stage_chain: [1, 2, 3]
+
+output_docx_path: "F:\\work\\output\\eval-report-20261129\\stage3\\基于生成式大模型的识别模型评测平台搭建与模型评测报告.docx"
+output_docx_user_specified: false
+
+current_stage: 2
+
+stages:
+  stage_0:
+    status: completed
+    completed_at: 2026-11-29T17:40:00+08:00
+    decision: full_pipeline
+
+  stage_1:
+    status: completed
+    started_at: 2026-11-29T17:40:00+08:00
+    completed_at: 2026-11-29T17:45:00+08:00
+    output_path: "stage1/final_draft.md"
+    genre: academic-paper
+    expert_used: academic-paper-expert
+    route_tag: expert_academic
+
+  stage_2:
+    status: in_progress
+    started_at: 2026-11-29T17:46:00+08:00
+    completed_at: null
+    route: null
+    html_sub: null
+    output_path: null
+    output_format: null
+    skills_invoked: []
+    design_tokens_path: null
+    fallback: false
+    fallback_reason: null
+
+  stage_3:
+    status: pending
+    started_at: null
+    completed_at: null
+    executor: null
+    input_format: null
+    output_path: null
+    skill_used: []
+    present_files_opened: false
+    fallback: false
+    fallback_reason: null
+
+consistency_check:
+  output_files_exist: null
+  stage_chain_complete: null
+  last_checked_at: null
+  errors: []

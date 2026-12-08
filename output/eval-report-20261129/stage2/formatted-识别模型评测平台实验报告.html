@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="docx-page-size" content="A4">
+  <title>基于生成式大模型的识别模型评测平台搭建与模型评测报告</title>
+  <style>
+  @page {
+    @bottom-center { content: counter(page); }
+  }
+  @page cover {
+    @bottom-center { content: none; }
+  }
+  section[role="cover"] { page: cover; }
+
+  :root {
+    --ff-heading: "黑体", SimHei, sans-serif;
+    --ff-body: "宋体", SimSun, serif;
+    --fs-h1: 15pt;
+    --fs-h2: 14pt;
+    --fs-body: 12pt;
+    --fs-cover-title: 22pt;
+    --color-text: #000000;
+    --color-bg: #ffffff;
+    --color-border: #000000;
+    --spacing-paragraph: 0.5em;
+    --spacing-section: 1.5em;
+    --spacing-block: 1em;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--ff-body);
+    font-size: var(--fs-body);
+    line-height: 1.5;
+    color: var(--color-text);
+    background: var(--color-bg);
+    padding: 2.5cm 3cm;
+  }
+  h1, h2 { font-family: var(--ff-heading); font-weight: bold; color: var(--color-text); }
+  h1 { font-size: var(--fs-h1); margin-top: var(--spacing-section); margin-bottom: var(--spacing-paragraph); }
+  h2 { font-size: var(--fs-h2); margin-top: var(--spacing-block); margin-bottom: var(--spacing-paragraph); }
+  p { font-family: var(--ff-body); font-size: var(--fs-body); text-indent: 2em; margin-bottom: var(--spacing-paragraph); }
+
+  .cover-body { text-align: center; }
+  .cover-title { text-align: center; font-family: var(--ff-heading); font-size: var(--fs-cover-title); font-weight: bold; margin-top: 6em; margin-bottom: 4em; line-height: 1.6; color: var(--color-text); }
+  .cover-meta { text-align: center; margin-top: 3em; }
+  .cover-info-list { border-collapse: collapse; margin: 0 auto; }
+  .cover-info-list td { padding: 0.4em 1em; font-family: var(--ff-body); font-size: var(--fs-body); vertical-align: top; border: none; color: var(--color-text); }
+  .cover-info-list td:first-child { text-align: right; white-space: nowrap; }
+  .cover-info-list td:last-child { text-align: left; min-width: 12em; border-bottom: 1px solid var(--color-border); }
+  </style>
+</head>
+<body>
+  <!-- 封面 -->
+  <section role="cover">
+    <div class="cover-body">
+      <div class="cover-title">基于生成式大模型的识别模型评测平台搭建与模型评测报告</div>
+    </div>
+    <div class="cover-meta">
+      <table class="cover-info-list">
+        <tbody>
+          <tr><td>课程名称</td><td></td></tr>
+          <tr><td>姓　　名</td><td></td></tr>
+          <tr><td>学　　号</td><td></td></tr>
+          <tr><td>提交日期</td><td>2026 年 11 月</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 正文 -->
+  <section role="body" data-page-restart="1">
+    <h1>一、背景</h1>
+    <p>近年来，以大语言模型为代表的生成式人工智能在自然语言理解与结构化信息抽取方面表现出色。在教育与培训场景中，大量题目资源仍以 Word 文档、纯文本等非结构化形式散落保存，传统的规则解析方法（如正则表达式匹配题号与选项）虽然在单一格式下有效，但一旦遇到排版变化、题型混杂或格式不规范的情况便频繁失效，维护成本高、迁移能力差。</p>
+    <p>本实验搭建了一个"基于生成式大模型的识别模型评测平台"：用户上传或粘贴任意格式的题库文本，由大模型自动识别题目结构（题干、选项、答案、解析），生成结构化题库并驱动刷题练习。平台的用处主要体现在三个方面：一是将纸质或文档形式的题库快速数字化，转化为可交互练习的在线题库；二是作为识别模型的评测载体，可在同一套题库语料上对比不同大模型的识别准确率与结构化输出质量；三是作为自然语言驱动智能体开发的实践对象，验证"用对话方式构建软件"的工程可行性。</p>
+
+    <h1>二、实验内容及结果</h1>
+    <h2>（1）生成式平台部署</h2>
+    <p>实验选用小米 MiMo 开放平台提供的生成式大模型服务，接口兼容 OpenAI 规范（/v1/chat/completions），可选模型包括 mimo-v2.6-flash（响应快，适合批量解析）与 mimo-v2.6-pro（推理强，适合复杂题型）。前端采用单文件 Web 应用（HTML + JavaScript），在设置面板中配置 API 地址、密钥与模型名，浏览器直接调用大模型接口完成识别。</p>
+    <p>解析链路的设计要点是"约束生成 + 容错"：通过系统提示词严格限定输出为 JSON（题干、选项数组、答案下标、解析），长文本按约 3500 字符分段解析后合并；对模型输出做代码块剥离与 JSON 修复提取；对失败段落自动重试两次，单次请求 120 秒超时；最后统一做答案归一化（字母转下标、越界修正、判断题映射）。</p>
+
+    <h2>（2）使用自然语言驱动智能体写代码的过程及调试平台的过程</h2>
+    <p>平台的全部代码均由自然语言驱动 AI 智能体完成编写。开发过程为：先用一句话描述需求（"做一个上传题库、自动解析为刷题的工具"），智能体生成完整的单文件 Web 应用；再通过浏览器自动化冒烟测试验证"上传—解析—保存—刷题"全流程；发现问题后用自然语言反馈现象，由智能体定位并修复，循环迭代。</p>
+    <p>调试过程中的典型案例是"解析失败后界面一直停在上传状态"的问题。用自然语言将现象反馈给智能体后，它逐一排查出四个叠加原因：解析结果渲染在弹窗折叠区下方导致不可见、失败状态文案不明确、docx 解析依赖外部 CDN 常加载失败、内建题库脚本漏引入。对应修复为：解析结束后自动滚动到结果区、增加显式的成功/失败状态卡与"重试 / 检查设置"入口、将 docx 解析改为浏览器本地实现（ZIP 解压提取 word/document.xml）、补回脚本引入。修复后再次通过端到端测试与浏览器实测验证，问题闭环。</p>
+
+    <h2>（3）完成的内容及效果</h2>
+    <p>完成的内容方面，平台实现了题库识别与刷题的完整闭环：题库接入支持 txt / md / docx / json 文件上传与文本粘贴；AI 识别环节带进度条与分段日志，解析结果可预览核对后入库；题库管理支持多库切换、改名、导出与删除；刷题环节支持顺序练习、随机练习、模拟考试、错题重做与收藏夹，自动统计正确率并持久化做题记录。</p>
+    <p>效果方面，实测表明 docx 本地文本提取对真实试题文档（阅读 23744 字符、听力 12837 字符）提取完整；端到端识别测试中，样例题库 4 道题（含单选、判断）全部识别正确，分组归类准确，答案归一化无误（B→1、C→2、"对"→0），选项字母前缀剥离干净，JSON 输出合规率达到可用水平；解析失败时界面给出明确的失败提示与"重试 / 检查设置"出口，用户体验闭环完整。</p>
+
+    <h1>三、心得总结</h1>
+    <p>这次实验让我对"用自然语言驱动智能体写代码"有了切身的体会。最大的感受是：开发的重心从"怎么写"转向了"怎么描述和怎么验证"。需求描述得越具体、验收标准越明确，智能体产出的代码越贴近预期；而每一轮反馈都应该带上可复现的现象，才能让修复精准命中。智能体并非只在"写代码"环节有价值，它在定位问题、设计容错方案、补充测试上同样高效，人真正需要做好的是把握方向和验证结果。</p>
+    <p>其次是工程化思维的重要性。大模型的识别能力虽强，但输出具有不确定性，平台必须在工程层面兜底：约束输出格式、失败重试、结果归一化、状态可视化，缺一不可。调试中遇到的"解析失败卡在上传界面"也提醒我，用户体验的闭环和功能本身同样重要——失败也要有清晰的出口。</p>
+    <p>最后，本次实验仍有可改进之处：模型评测目前以样例验证为主，后续可构建带标准答案的标注集，统计识别准确率、字段完整率等指标，对不同模型进行系统化横向对比。整体而言，这次从部署、开发到调试的完整实践，让我对生成式大模型的应用落地建立了更务实的认识。</p>
+  </section>
+</body>
+</html>

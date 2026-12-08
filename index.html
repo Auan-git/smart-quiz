@@ -1,0 +1,2656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>智能刷题工具 - AI 题库解析练习</title>
+<style>
+/* ===== CSS Variables & Reset ===== */
+:root {
+  --primary: #4A90D9;
+  --primary-dark: #357ABD;
+  --success: #52C41A;
+  --danger: #FF4D4F;
+  --warning: #FAAD14;
+  --bg: #F5F7FA;
+  --card-bg: #FFFFFF;
+  --text: #2C3E50;
+  --text-secondary: #7F8C8D;
+  --border: #E8ECF1;
+  --shadow: 0 2px 12px rgba(0,0,0,0.08);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --transition: 0.2s ease;
+}
+
+[data-theme="dark"] {
+  --bg: #1A1D23;
+  --card-bg: #252830;
+  --text: #E4E6EB;
+  --text-secondary: #9CA3AF;
+  --border: #333842;
+  --shadow: 0 2px 12px rgba(0,0,0,0.3);
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  line-height: 1.6;
+}
+
+/* ===== Header ===== */
+.header {
+  background: var(--card-bg);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: var(--shadow);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.logo {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.logo span { color: var(--text); font-weight: 400; font-size: 14px; margin-left: 4px; }
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn {
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-size: 14px;
+  transition: all var(--transition);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.btn:hover { border-color: var(--primary); color: var(--primary); }
+.btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.btn.primary { background: var(--primary); color: #fff; border: none; }
+.btn.primary:hover { background: var(--primary-dark); }
+.btn.danger { background: var(--danger); color: #fff; border: none; }
+.btn.danger:hover { opacity: 0.85; color: #fff; }
+.btn.small { padding: 4px 10px; font-size: 12px; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ===== Layout ===== */
+.app-container {
+  display: flex;
+  max-width: 1200px;
+  margin: 0 auto;
+  min-height: calc(100vh - 57px);
+}
+
+/* ===== Sidebar ===== */
+.sidebar {
+  width: 260px;
+  background: var(--card-bg);
+  border-right: 1px solid var(--border);
+  padding: 16px;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+
+.sidebar-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin: 16px 0 8px;
+  padding: 0 4px;
+}
+
+.sidebar-title:first-child { margin-top: 0; }
+
+.bank-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 4px;
+}
+
+.bank-select {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--card-bg);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.bank-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.bank-actions .btn { flex: 1; justify-content: center; }
+
+.section-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition);
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+
+.section-item:hover { background: rgba(74,144,217,0.08); }
+.section-item.active { background: rgba(74,144,217,0.15); color: var(--primary); font-weight: 600; }
+
+.section-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.section-name {
+  font-size: 14px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-meta {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.section-progress {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--primary);
+  white-space: nowrap;
+}
+
+.section-progress.done { color: var(--success); }
+
+/* ===== Main Content ===== */
+.main {
+  flex: 1;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Stats Bar */
+.stats-bar {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.stat-card {
+  flex: 1;
+  min-width: 120px;
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--primary);
+}
+
+.stat-value.green { color: var(--success); }
+.stat-value.red { color: var(--danger); }
+.stat-value.orange { color: var(--warning); }
+
+.stat-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Question Card */
+.question-card {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 24px;
+  flex: 1;
+}
+
+.question-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.question-badge {
+  background: var(--primary);
+  color: #fff;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.question-source {
+  font-size: 12px;
+  color: var(--text-secondary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.question-text {
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.7;
+  margin-bottom: 24px;
+  color: var(--text);
+  white-space: pre-wrap;
+}
+
+.options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.option-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.option-item:hover { border-color: var(--primary); background: rgba(74,144,217,0.04); }
+.option-item.selected { border-color: var(--primary); background: rgba(74,144,217,0.08); }
+.option-item.correct { border-color: var(--success); background: rgba(82,196,26,0.08); }
+.option-item.wrong { border-color: var(--danger); background: rgba(255,77,79,0.08); }
+.option-item.show-correct { border-color: var(--success); }
+
+.option-letter {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 14px;
+  flex-shrink: 0;
+  transition: all var(--transition);
+}
+
+.option-item.selected .option-letter { background: var(--primary); color: #fff; }
+.option-item.correct .option-letter { background: var(--success); color: #fff; }
+.option-item.wrong .option-letter { background: var(--danger); color: #fff; }
+
+.explanation-box {
+  margin-top: 20px;
+  padding: 16px;
+  background: #FFF8E1;
+  border-radius: var(--radius-sm);
+  font-size: 14px;
+  color: #8D6E00;
+  display: none;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+[data-theme="dark"] .explanation-box {
+  background: #3D3200;
+  color: #FFD54F;
+}
+
+.explanation-box.show { display: block; }
+
+/* Navigation */
+.question-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 20px;
+  gap: 12px;
+}
+
+.progress-bar-wrap {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.progress-bar-fill {
+  height: 100%;
+  background: var(--primary);
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+/* Mode selector tabs */
+.mode-tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--bg);
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+}
+
+.mode-tab {
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  transition: all var(--transition);
+  border: none;
+  background: none;
+  white-space: nowrap;
+}
+
+.mode-tab:hover { color: var(--text); }
+.mode-tab.active { background: var(--card-bg); color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+/* Exam Mode */
+.exam-timer {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--danger);
+  font-variant-numeric: tabular-nums;
+}
+
+.exam-result {
+  text-align: center;
+  padding: 40px 20px;
+}
+
+.exam-score {
+  font-size: 64px;
+  font-weight: 800;
+  color: var(--primary);
+  line-height: 1;
+}
+
+.exam-grade {
+  font-size: 18px;
+  margin-top: 8px;
+}
+
+/* Empty state */
+.empty-state {
+  text-align: center;
+  padding: 60px 20px;
+  color: var(--text-secondary);
+}
+
+.empty-icon { font-size: 64px; margin-bottom: 16px; }
+
+/* Toast */
+.toast {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  background: var(--card-bg);
+  color: var(--text);
+  padding: 12px 20px;
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  z-index: 3000;
+  font-size: 14px;
+  animation: slideIn 0.3s ease;
+  max-width: 320px;
+}
+
+@keyframes slideIn {
+  from { transform: translateX(100%); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+/* ===== Modal ===== */
+.modal-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 2000;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.modal-overlay.show { display: flex; }
+
+.modal {
+  background: var(--card-bg);
+  border-radius: var(--radius);
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: 24px;
+  box-shadow: 0 12px 48px rgba(0,0,0,0.3);
+}
+
+.modal h2 {
+  font-size: 18px;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modal-close {
+  margin-left: auto;
+  background: none;
+  border: none;
+  font-size: 22px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  line-height: 1;
+}
+
+.modal-close:hover { color: var(--text); }
+
+/* Form */
+.form-row {
+  margin-bottom: 14px;
+}
+
+.form-row label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+
+.form-row input, .form-row textarea, .form-row select {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.form-row input:focus, .form-row textarea:focus, .form-row select:focus {
+  outline: none;
+  border-color: var(--primary);
+}
+
+.form-hint {
+  font-size: 12px;
+  color: var(--text-secondary);
+  margin-top: 4px;
+}
+
+/* Upload zone */
+.upload-zone {
+  border: 2px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 28px 16px;
+  text-align: center;
+  cursor: pointer;
+  transition: all var(--transition);
+  color: var(--text-secondary);
+  margin-bottom: 14px;
+}
+
+.upload-zone:hover, .upload-zone.dragover {
+  border-color: var(--primary);
+  background: rgba(74,144,217,0.06);
+  color: var(--primary);
+}
+
+.upload-zone .up-icon { font-size: 40px; margin-bottom: 8px; }
+
+.file-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(74,144,217,0.1);
+  color: var(--primary);
+  border-radius: 20px;
+  padding: 4px 12px;
+  font-size: 13px;
+  margin-top: 8px;
+}
+
+/* Parse progress */
+.parse-progress {
+  display: none;
+  margin: 14px 0;
+  padding: 14px;
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.parse-progress.show { display: block; }
+
+.parse-log {
+  margin-top: 8px;
+  max-height: 140px;
+  overflow-y: auto;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.8;
+}
+
+.parse-log .ok { color: var(--success); }
+.parse-log .err { color: var(--danger); }
+
+#parseStatus.ok { color: var(--success); }
+#parseStatus.err { color: var(--danger); }
+
+/* Parse error box */
+.parse-error {
+  display: none;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid var(--danger);
+  background: rgba(255,77,79,0.06);
+  border-radius: var(--radius-sm);
+}
+
+.parse-error.show { display: block; }
+
+.pe-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--danger);
+  margin-bottom: 8px;
+}
+
+.pe-msg {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.8;
+  margin-bottom: 12px;
+  white-space: pre-wrap;
+}
+
+.pe-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Preview list */
+.preview-box {
+  display: none;
+  margin: 14px 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.preview-box.show { display: block; }
+
+.preview-sec-title {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  border-bottom: 1px solid var(--border);
+}
+
+.preview-q {
+  padding: 8px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+
+.preview-q:last-child { border-bottom: none; }
+.preview-q .pq-ans { color: var(--success); font-weight: 600; }
+
+.modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+/* ===== Responsive ===== */
+@media (max-width: 768px) {
+  .sidebar {
+    display: none;
+    position: fixed;
+    top: 57px;
+    left: 0;
+    bottom: 0;
+    z-index: 200;
+    width: 280px;
+    box-shadow: 4px 0 16px rgba(0,0,0,0.2);
+  }
+  .sidebar.open { display: block; }
+  .main { padding: 16px; }
+  .stats-bar { gap: 8px; }
+  .stat-card { padding: 12px; min-width: 70px; }
+  .stat-value { font-size: 22px; }
+  .question-card { padding: 16px; }
+  .mode-tab { padding: 6px 10px; font-size: 12px; }
+  .logo { font-size: 17px; }
+  .logo span { display: none; }
+}
+
+/* FAB for mobile sidebar toggle */
+.fab {
+  display: none;
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #fff;
+  font-size: 24px;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.3);
+  z-index: 150;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 768px) {
+  .fab { display: flex; }
+}
+
+/* Overlay for mobile sidebar */
+.overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.4);
+  z-index: 199;
+}
+.overlay.show { display: block; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<header class="header">
+  <div class="header-left">
+    <div class="logo">📝 智能刷题工具<span>| AI 题库解析练习</span></div>
+  </div>
+  <div class="header-actions">
+    <button class="btn small primary" onclick="openUploadModal()">⬆️ 上传题库</button>
+    <button class="btn small" onclick="openSettingsModal()">⚙️ 设置</button>
+    <button class="btn small" onclick="toggleTheme()" title="夜间模式">🌓</button>
+    <button class="btn small" id="btnSidebar" onclick="toggleSidebar()">☰ 章节</button>
+  </div>
+</header>
+
+<!-- Mobile overlay -->
+<div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+<!-- Main layout -->
+<div class="app-container">
+  <!-- Sidebar -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-title">📚 题库</div>
+    <div class="bank-box">
+      <select class="bank-select" id="bankSelect" onchange="switchBank(this.value)"></select>
+      <div class="bank-actions">
+        <button class="btn small" onclick="openUploadModal()">➕ 新题库</button>
+        <button class="btn small" onclick="renameBank()">✏️ 改名</button>
+        <button class="btn small" onclick="exportBank()">⬇️ 导出</button>
+        <button class="btn small danger" onclick="deleteBank()">🗑 删除</button>
+      </div>
+    </div>
+
+    <div class="sidebar-title">📖 章节</div>
+    <div id="sectionList"></div>
+
+    <div class="sidebar-title">📌 快捷</div>
+    <div class="section-item" onclick="selectMode('wrong')">
+      <span class="section-name">❌ 错题本</span>
+      <span class="section-progress" id="wrongCount">0题</span>
+    </div>
+    <div class="section-item" onclick="selectMode('starred')">
+      <span class="section-name">⭐ 收藏夹</span>
+      <span class="section-progress" id="starCount">0题</span>
+    </div>
+    <div class="section-item" onclick="selectMode('all', 'random')">
+      <span class="section-name">🔀 全部随机</span>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main" id="mainContent">
+    <!-- Stats -->
+    <div class="stats-bar" id="statsBar">
+      <div class="stat-card">
+        <div class="stat-value" id="statTotal">0</div>
+        <div class="stat-label">总题数</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value green" id="statDone">0</div>
+        <div class="stat-label">已做</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value" id="statAccuracy">0%</div>
+        <div class="stat-label">正确率</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value red" id="statWrong">0</div>
+        <div class="stat-label">错题</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-value orange" id="statStar">0</div>
+        <div class="stat-label">收藏</div>
+      </div>
+    </div>
+
+    <!-- Mode Tabs -->
+    <div class="mode-tabs" id="modeTabs">
+      <button class="mode-tab active" data-mode="sequential" onclick="setPracticeMode('sequential')">📋 顺序练习</button>
+      <button class="mode-tab" data-mode="random" onclick="setPracticeMode('random')">🎲 随机练习</button>
+      <button class="mode-tab" data-mode="exam" onclick="setPracticeMode('exam')">📝 模拟考试</button>
+      <button class="mode-tab" data-mode="wrong" onclick="setPracticeMode('wrong')">❌ 错题重做</button>
+      <button class="mode-tab" data-mode="starred" onclick="setPracticeMode('starred')">⭐ 收藏题目</button>
+    </div>
+
+    <!-- Question Area -->
+    <div class="question-card" id="questionCard">
+      <div id="questionContent"></div>
+    </div>
+  </main>
+</div>
+
+<!-- FAB -->
+<button class="fab" onclick="toggleSidebar()">☰</button>
+
+<!-- ===== Upload Modal ===== -->
+<div class="modal-overlay" id="uploadModal">
+  <div class="modal">
+    <h2>⬆️ 上传题库
+      <button class="modal-close" onclick="closeModal('uploadModal')">✕</button>
+    </h2>
+
+    <div class="form-row">
+      <label>题库名称</label>
+      <input type="text" id="bankNameInput" placeholder="例如：2024年考研政治真题">
+    </div>
+
+    <div class="upload-zone" id="uploadZone">
+      <div class="up-icon">📄</div>
+      <div><b>点击选择文件</b> 或拖拽文件到此处</div>
+      <div class="form-hint">支持 .txt / .md / .docx / .json（.docx 本地解析无需联网；.json 为已解析题库直接导入，不走大模型）</div>
+      <div id="fileChipWrap"></div>
+      <input type="file" id="fileInput" accept=".txt,.md,.docx,.json,.jsonl" style="display:none">
+    </div>
+
+    <div class="form-row">
+      <label>或直接粘贴题目文本</label>
+      <textarea id="pasteArea" rows="6" placeholder="1. 下列哪个是……&#10;A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四&#10;答案：A&#10;&#10;支持任意常见题库格式：选择题 / 判断题 / 填空题，带不带答案、带不带解析都可以。"></textarea>
+    </div>
+
+    <div class="parse-progress" id="parseProgress">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b id="parseStatus">准备解析…</b>
+        <span style="font-size:12px;color:var(--text-secondary)" id="parsePercent">0%</span>
+      </div>
+      <div class="progress-bar-wrap" style="margin-top:8px">
+        <div class="progress-bar-fill" id="parseBar" style="width:0%"></div>
+      </div>
+      <div class="parse-log" id="parseLog"></div>
+    </div>
+
+    <div class="parse-error" id="parseError">
+      <div class="pe-title">❌ 解析失败</div>
+      <div class="pe-msg" id="parseErrorMsg"></div>
+      <div class="pe-actions">
+        <button class="btn small primary" onclick="startParse()">🔄 重试解析</button>
+        <button class="btn small" onclick="openSettingsModal()">⚙️ 检查 API 设置</button>
+        <button class="btn small" onclick="closeModal('uploadModal')">关闭</button>
+      </div>
+    </div>
+
+    <div class="preview-box" id="previewBox"></div>
+
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('uploadModal')">取消</button>
+      <button class="btn primary" id="btnParse" onclick="startParse()">🤖 开始 AI 解析</button>
+      <button class="btn primary" id="btnSaveBank" onclick="saveNewBank()" style="display:none">✅ 保存并开始刷题</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== Settings Modal ===== -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal" style="max-width:520px">
+    <h2>⚙️ 大模型解析设置
+      <button class="modal-close" onclick="closeModal('settingsModal')">✕</button>
+    </h2>
+
+    <div class="form-row">
+      <label>API 地址（OpenAI 兼容）</label>
+      <input type="text" id="apiBaseInput" placeholder="https://token-plan-cn.xiaomimimo.com/v1">
+    </div>
+
+    <div class="form-row">
+      <label>API Key</label>
+      <input type="password" id="apiKeyInput" placeholder="tp-xxxxxx">
+      <div class="form-hint">仅保存在本机浏览器 localStorage，不会上传到其他地方。</div>
+    </div>
+
+    <div class="form-row">
+      <label>模型</label>
+      <input type="text" id="modelInput" list="modelList" placeholder="mimo-v2.6-flash">
+      <datalist id="modelList"></datalist>
+      <div class="form-hint">点击「测试连接」可自动拉取可用模型列表。解析题目建议用 mimo-v2.6-flash（快），或 mimo-v2.6-pro（准）。</div>
+    </div>
+
+    <div class="form-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:6px">
+      <label style="font-size:14px;color:var(--text)">☁️ 进度同步（换设备继续刷题）</label>
+      <div class="form-hint" style="margin-bottom:4px">进度用同步码加密后存到云端（服务器也看不到明文），配置后自动同步；换设备输入同一串码即可恢复。</div>
+    </div>
+
+    <div class="form-row">
+      <label>同步码（你的私钥）</label>
+      <div style="display:flex;gap:8px">
+        <input type="text" id="syncCodeInput" placeholder="XXXX-XXXX-XXXX-XXXX" style="flex:1" autocomplete="off" spellcheck="false">
+        <button class="btn" onclick="generateSyncCode()" style="flex-shrink:0">🎲 生成</button>
+      </div>
+      <div class="form-hint">换设备时输入同一串同步码即可恢复进度；请自行保管（建议拍照或记备忘录），丢失无法找回。</div>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+      <button class="btn small" onclick="syncDo('pull')">⬇️ 从云端恢复</button>
+      <button class="btn small" onclick="syncDo('push')">⬆️ 立即上传</button>
+      <button class="btn small" onclick="clearSyncCode()">🧹 清除同步码</button>
+    </div>
+    <div class="form-hint" id="syncStatus">未配置进度同步</div>
+
+    <div class="modal-actions">
+      <button class="btn" onclick="testConnection()">🔌 测试连接</button>
+      <button class="btn" onclick="closeModal('settingsModal')">取消</button>
+      <button class="btn primary" onclick="saveSettings()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<script src="questions.js"></script>
+<script>
+// ============================================================
+// 配置 & 存储
+// ============================================================
+const SETTINGS_KEY = 'quiz_settings_v2';
+const BANKS_KEY = 'quiz_banks_v2';
+const STATE_KEY = 'quiz_app_state';
+
+const DEFAULT_SETTINGS = {
+  apiBase: 'https://token-plan-cn.xiaomimimo.com/v1',
+  apiKey: 'tp-REDACTED-REPLACE-WITH-YOUR-OWN-KEY',
+  model: 'mimo-v2.6-flash',
+  supabaseUrl: 'https://flvododpgebzmbrwrqwx.supabase.co', // 进度同步云端（部署者配置一次，全班共用）
+  supabaseAnonKey: 'sb_publishable_hJ0j76MC_vIjq1qJs6kG5w_ZIHK0PXe'
+};
+
+function loadJSON(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+
+function saveJSON(key, val) {
+  try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { console.warn('存储失败', e); }
+}
+
+let settings = { ...DEFAULT_SETTINGS, ...loadJSON(SETTINGS_KEY, {}) };
+// 回退保护：旧版本可能在 localStorage 里存了空的云端配置，空值一律回到内置默认
+if (!settings.supabaseUrl) settings.supabaseUrl = DEFAULT_SETTINGS.supabaseUrl;
+if (!settings.supabaseAnonKey) settings.supabaseAnonKey = DEFAULT_SETTINGS.supabaseAnonKey;
+
+// 题库存储: { banks: [{id, name, builtin, sections:[{title, type, questions:[...]}]}] }
+let bankStore = loadJSON(BANKS_KEY, { banks: [] });
+
+function persistBanks() { saveJSON(BANKS_KEY, bankStore); }
+
+// 练习状态
+function getDefaultState() {
+  return {
+    answers: {},     // { questionId: userAnswerIndex }
+    correct: {},     // { questionId: true/false }
+    starred: {},     // { questionId: true }
+    theme: 'light',
+    currentBankId: '',
+    examHistory: [],
+    updatedAt: 0     // 最后一次本地修改时间（用于云端合并时的新旧判断）
+  };
+}
+let appState = { ...getDefaultState(), ...loadJSON(STATE_KEY, {}) };
+function persist() {
+  appState.updatedAt = Date.now();
+  saveJSON(STATE_KEY, appState);
+  scheduleSyncPush();
+}
+
+// ============================================================
+// 全局运行态
+// ============================================================
+let allSections = [];          // 当前题库的 sections
+let currentBank = null;
+let currentMode = 'all';       // 'all' | section title | 'wrong' | 'starred'
+let practiceMode = 'sequential';
+let currentQuestions = [];
+let currentIndex = 0;
+let examTimer = null;
+let examSeconds = 0;
+let pendingSections = null;    // 解析完成待保存的题库
+let pendingRawFile = null;     // 上传的文件（供命名参考）
+let parsing = false;
+
+// ============================================================
+// Toast
+// ============================================================
+function toast(msg) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+// ============================================================
+// 大模型调用
+// ============================================================
+const PARSE_SYSTEM_PROMPT = `你是题目解析引擎。把用户提供的题库文本解析为严格的 JSON，只输出 JSON，不要输出任何解释或代码块标记。
+
+输出格式：
+{
+  "sections": [
+    {
+      "title": "章节/分组标题",
+      "questions": [
+        {
+          "question": "题干（不含题号）",
+          "options": ["选项A文本", "选项B文本", "选项C文本", "选项D文本"],
+          "answer": 0,
+          "explanation": "答案解析，没有则为空字符串"
+        }
+      ]
+    }
+  ]
+}
+
+规则：
+1. answer 是正确选项的下标：0=A, 1=B, 2=C, 3=D；无法判断答案时填 -1。
+2. options 是纯文本数组，不要带 "A." "B." 等字母前缀。
+3. 判断题 options 填 ["正确","错误"]（或 ["对","错"] 对应原文），answer 为 0 或 1。
+4. 填空题没有 options 时 options 填空数组 []，answer 填 -1，把答案写进 explanation。
+5. 题干中保留原文语言，不要翻译。
+6. 若文本中含 "答案：X" / "Answer: X" / "【答案】X" 等，以它为准填 answer。
+7. 按试卷上的分组（如 Passage 1、Unit 3、一、单选题）划分 sections，title 用原文分组名；没有分组就放在 title 为 "题目" 的一个 section 里。
+8. 必须输出合法 JSON，字段名严格使用 question / options / answer / explanation / sections / title。`;
+
+async function callLLM(userContent, signal) {
+  const base = settings.apiBase.replace(/\/+$/, '');
+  const resp = await fetch(base + '/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + settings.apiKey
+    },
+    body: JSON.stringify({
+      model: settings.model,
+      temperature: 0,
+      messages: [
+        { role: 'system', content: PARSE_SYSTEM_PROMPT },
+        { role: 'user', content: userContent }
+      ]
+    }),
+    signal
+  });
+  if (!resp.ok) {
+    let detail = '';
+    try { detail = (await resp.text()).slice(0, 300); } catch {}
+    throw new Error('API 请求失败 HTTP ' + resp.status + ' ' + detail);
+  }
+  const data = await resp.json();
+  const content = data && data.choices && data.choices[0] && data.choices[0].message
+    ? data.choices[0].message.content : '';
+  if (!content) throw new Error('模型返回为空');
+  return content;
+}
+
+function extractJSON(content) {
+  if (!content) return null;
+  let text = String(content).trim();
+  const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) text = fence[1].trim();
+  try { return JSON.parse(text); } catch {}
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try { return JSON.parse(text.slice(start, end + 1)); } catch {}
+  }
+  // 有时模型只输出数组
+  const aStart = text.indexOf('[');
+  const aEnd = text.lastIndexOf(']');
+  if (aStart >= 0 && aEnd > aStart) {
+    try { return JSON.parse(text.slice(aStart, aEnd + 1)); } catch {}
+  }
+  return null;
+}
+
+// ============================================================
+// 解析流程
+// ============================================================
+function chunkText(text, maxLen = 3500) {
+  const rawLines = text.split(/\r?\n/);
+  const lines = [];
+  for (const line of rawLines) {
+    if (line.length <= maxLen) { lines.push(line); continue; }
+    for (let i = 0; i < line.length; i += maxLen) lines.push(line.slice(i, i + maxLen));
+  }
+  const chunks = [];
+  let cur = '';
+  for (const line of lines) {
+    if (cur.length + line.length + 1 > maxLen && cur.trim()) {
+      chunks.push(cur);
+      cur = line;
+    } else {
+      cur += (cur ? '\n' : '') + line;
+    }
+  }
+  if (cur.trim()) chunks.push(cur);
+  return chunks.filter(c => c.trim().length > 0);
+}
+
+function normalizeAnswer(a, optCount) {
+  let val = -1;
+  if (typeof a === 'number' && Number.isFinite(a)) {
+    val = Math.trunc(a);
+  } else if (typeof a === 'string') {
+    const s = a.trim();
+    if (/^[A-Ha-h]$/.test(s)) val = s.toUpperCase().charCodeAt(0) - 65;
+    else if (/^-?\d+$/.test(s)) val = parseInt(s, 10);
+  }
+  if (val < 0) return -1;
+  if (optCount > 0 && val >= optCount) {
+    // 兼容模型输出 1-based（如 answer:2 表示 B 但只有 2 个选项的情况很少见，仅做越界纠正）
+    if (val - 1 >= 0 && val - 1 < optCount && val === optCount) return val - 1;
+    return -1;
+  }
+  return val;
+}
+
+function normalizeSections(parsed) {
+  let rawSecs = [];
+  if (Array.isArray(parsed)) {
+    rawSecs = [{ title: '题目', questions: parsed }];
+  } else if (parsed && Array.isArray(parsed.sections)) {
+    rawSecs = parsed.sections;
+  } else if (parsed && Array.isArray(parsed.questions)) {
+    rawSecs = [{ title: parsed.title || '题目', questions: parsed.questions }];
+  }
+  const out = [];
+  for (const sec of rawSecs) {
+    if (!sec || !Array.isArray(sec.questions)) continue;
+    const questions = [];
+    for (const q of sec.questions) {
+      if (!q) continue;
+      const stem = String(q.question ?? q.title ?? q.text ?? '').trim();
+      let options = Array.isArray(q.options) ? q.options.map(o => {
+        if (typeof o === 'string') return o;
+        if (o && typeof o === 'object') return String(o.text ?? o.content ?? '');
+        return '';
+      }) : [];
+      // 去掉 A. / B) 等前缀
+      options = options.map(o => String(o).replace(/^\s*\(?[A-Ha-h]\)?[\.\、\)\:：]\s*/, '').trim()).filter(o => o.length > 0);
+      if (!stem && options.length === 0) continue;
+      questions.push({
+        question: stem || '（题干缺失）',
+        options,
+        answer: normalizeAnswer(q.answer ?? q.correct ?? q.answerIndex, options.length),
+        explanation: String(q.explanation ?? q.analysis ?? q.reason ?? '').trim()
+      });
+    }
+    if (questions.length > 0) {
+      out.push({ title: String(sec.title || '题目').trim() || '题目', type: 'custom', questions });
+    }
+  }
+  return out;
+}
+
+function mergeSections(target, incoming) {
+  for (const sec of incoming) {
+    const exist = target.find(s => s.title === sec.title);
+    if (exist) exist.questions.push(...sec.questions);
+    else target.push({ ...sec, questions: [...sec.questions] });
+  }
+}
+
+function logParse(msg, cls) {
+  const log = document.getElementById('parseLog');
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = msg;
+  log.appendChild(line);
+  log.scrollTop = log.scrollHeight;
+}
+
+function setParseProgress(done, total, statusText) {
+  const pct = total > 0 ? Math.round(done / total * 100) : 0;
+  document.getElementById('parseBar').style.width = pct + '%';
+  document.getElementById('parsePercent').textContent = pct + '%';
+  if (statusText) document.getElementById('parseStatus').textContent = statusText;
+}
+
+function setParseStatus(text, cls) {
+  const st = document.getElementById('parseStatus');
+  st.textContent = text;
+  st.className = cls || '';
+}
+
+function showParseError(msg) {
+  document.getElementById('parseErrorMsg').textContent = msg;
+  const box = document.getElementById('parseError');
+  box.classList.add('show');
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function hideParseError() {
+  document.getElementById('parseError').classList.remove('show');
+}
+
+async function startParse() {
+  if (parsing) return;
+  const paste = document.getElementById('pasteArea').value.trim();
+  const file = pendingRawFile;
+
+  let text = '';
+  let isJsonImport = false;
+
+  hideParseError();
+
+  if (file && /\.jsonl?$/i.test(file.name)) {
+    try {
+      const raw = await file.text();
+      if (/\.jsonl$/i.test(file.name)) {
+        const questions = raw.split(/\r?\n/).filter(l => l.trim()).map(l => JSON.parse(l));
+        pendingSections = normalizeSections({ questions });
+      } else {
+        pendingSections = normalizeSections(JSON.parse(raw));
+      }
+      if (!pendingSections.length) throw new Error('未解析到题目');
+      isJsonImport = true;
+    } catch (e) {
+      showParseError('JSON 导入失败：' + e.message + '\n请确认文件是本工具导出的题库 JSON 格式。');
+      return;
+    }
+  } else {
+    if (file) {
+      try { text = await readFileAsText(file); }
+      catch (e) {
+        showParseError('读取文件失败：' + e.message);
+        return;
+      }
+    }
+    if (paste) text = text ? text + '\n\n' + paste : paste;
+
+    if (!text.trim()) {
+      if (file) {
+        showParseError(`文件「${file.name}」没有读到文本内容。\n· .docx 需要是文字版（扫描图片无法识别）\n· 也可以把题目文本直接粘贴到下方文本框`);
+      } else {
+        toast('请先选择文件或粘贴题目文本');
+      }
+      return;
+    }
+    if (!settings.apiKey || !settings.apiBase) {
+      toast('请先在「设置」中配置大模型 API');
+      openSettingsModal();
+      return;
+    }
+  }
+
+  // JSON 导入直接进入结果
+  if (isJsonImport) {
+    finishParseSuccess(null, 0);
+    return;
+  }
+
+  parsing = true;
+  const btn = document.getElementById('btnParse');
+  btn.disabled = true;
+  btn.textContent = '⏳ 解析中…';
+  document.getElementById('parseProgress').classList.add('show');
+  document.getElementById('previewBox').classList.remove('show');
+  document.getElementById('parseLog').innerHTML = '';
+  setParseStatus('准备解析…', '');
+  pendingSections = null;
+
+  const chunks = chunkText(text);
+  logParse(`文本共 ${text.length} 字符，分为 ${chunks.length} 段调用大模型解析（模型: ${settings.model}）`);
+  // 滚动到进度区，避免"看起来没反应"
+  document.getElementById('parseProgress').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+  const merged = [];
+  let failed = 0;
+  const t0 = Date.now();
+  let cur = 0;
+  const elapsedTimer = setInterval(() => {
+    const st = document.getElementById('parseStatus');
+    if (st && parsing) {
+      st.textContent = `正在解析第 ${cur + 1}/${chunks.length} 段…（已用 ${Math.round((Date.now() - t0) / 1000)} 秒）`;
+    }
+  }, 1000);
+
+  try {
+    for (let i = 0; i < chunks.length; i++) {
+      cur = i;
+      setParseProgress(i, chunks.length, `正在解析第 ${i + 1}/${chunks.length} 段…`);
+      let parsed = null;
+      for (let attempt = 1; attempt <= 2 && !parsed; attempt++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 120000);
+        try {
+          const content = await callLLM(chunks[i], controller.signal);
+          parsed = extractJSON(content);
+          if (!parsed) logParse(`第 ${i + 1} 段：模型输出无法解析为 JSON（第${attempt}次尝试）`, 'err');
+        } catch (e) {
+          const msg = e.name === 'AbortError' ? '请求超时（120秒）' : e.message;
+          logParse(`第 ${i + 1} 段：${msg}（第${attempt}次尝试）`, 'err');
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      if (parsed) {
+        const secs = normalizeSections(parsed);
+        if (secs.length) {
+          mergeSections(merged, secs);
+          const n = secs.reduce((a, s) => a + s.questions.length, 0);
+          logParse(`第 ${i + 1} 段：解析出 ${n} 题`, 'ok');
+        } else {
+          logParse(`第 ${i + 1} 段：没有有效题目`, 'err');
+          failed++;
+        }
+      } else {
+        failed++;
+      }
+    }
+  } finally {
+    // 无论成功失败，按钮状态必须恢复
+    clearInterval(elapsedTimer);
+    parsing = false;
+    btn.disabled = false;
+    btn.textContent = '🔄 重新解析';
+  }
+
+  setParseProgress(chunks.length, chunks.length, '');
+
+  if (merged.length === 0) {
+    setParseStatus('❌ 解析失败：没有得到任何题目', 'err');
+    logParse('没有得到任何题目。', 'err');
+    showParseError(
+      '没有解析出任何题目，可能的原因：\n' +
+      '· API 配置有误或额度不足 —— 点下方「检查 API 设置」\n' +
+      '· 题目文本格式过于特殊 —— 试试更常规的格式（题号 + 选项 + 答案）\n' +
+      '· 网络不稳定 —— 稍后点「重试解析」'
+    );
+    return;
+  }
+
+  finishParseSuccess(merged, failed);
+}
+
+function finishParseSuccess(merged, failed) {
+  if (merged) pendingSections = merged;
+  const total = pendingSections.reduce((a, s) => a + s.questions.length, 0);
+  document.getElementById('parseProgress').classList.add('show');
+  if (failed > 0) {
+    setParseStatus(`⚠️ 解析完成（${failed} 段失败，结果可能不完整）：共 ${total} 题`, 'err');
+    toast(`解析完成，但有 ${failed} 段失败`);
+  } else {
+    setParseStatus(`✅ 解析成功：${pendingSections.length} 个分组，共 ${total} 题`, 'ok');
+    toast('解析成功！');
+  }
+  renderPreview(failed);
+  const btn = document.getElementById('btnParse');
+  btn.style.display = '';
+  btn.disabled = false;
+  btn.textContent = '🔄 重新解析';
+  document.getElementById('btnSaveBank').style.display = '';
+  // 结果区自动滚动到可见位置
+  document.getElementById('previewBox').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function renderPreview(failed) {
+  const box = document.getElementById('previewBox');
+  const total = pendingSections.reduce((a, s) => a + s.questions.length, 0);
+  let html = `<div class="preview-sec-title">✅ 解析结果：${pendingSections.length} 个分组，共 ${total} 题（点下方「保存并开始刷题」）</div>`;
+  if (failed > 0) {
+    html += `<div class="preview-q" style="color:var(--danger)">⚠️ 有 ${failed} 段解析失败，结果可能不完整，可点「重新解析」重试</div>`;
+  }
+  for (const sec of pendingSections) {
+    html += `<div class="preview-sec-title">${escapeHtml(sec.title)} · ${sec.questions.length}题</div>`;
+    for (const q of sec.questions.slice(0, 5)) {
+      const ansText = q.answer >= 0 && q.options.length
+        ? String.fromCharCode(65 + q.answer) + '. ' + escapeHtml(q.options[q.answer] || '')
+        : '（无标准答案）';
+      html += `<div class="preview-q">${escapeHtml(q.question.slice(0, 120))}${q.question.length > 120 ? '…' : ''}<br><span class="pq-ans">答案: ${ansText}</span></div>`;
+    }
+    if (sec.questions.length > 5) {
+      html += `<div class="preview-q" style="color:var(--text-secondary)">… 其余 ${sec.questions.length - 5} 题</div>`;
+    }
+  }
+  box.innerHTML = html;
+  box.classList.add('show');
+}
+
+function saveNewBank() {
+  if (!pendingSections || !pendingSections.length) { toast('没有可保存的解析结果'); return; }
+  let name = document.getElementById('bankNameInput').value.trim();
+  if (!name) {
+    name = pendingRawFile ? pendingRawFile.name.replace(/\.[^.]+$/, '') : ('新题库 ' + new Date().toLocaleDateString());
+  }
+  const bank = {
+    id: 'bank_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+    name,
+    builtin: false,
+    sections: []
+  };
+  // 深拷贝 + 全局唯一 id
+  let qid = 0;
+  for (const sec of pendingSections) {
+    const newSec = { title: sec.title, type: sec.type || 'custom', questions: [] };
+    for (const q of sec.questions) {
+      newSec.questions.push({
+        id: bank.id + '_q' + (qid++),
+        question: q.question,
+        options: q.options,
+        answer: q.answer,
+        explanation: q.explanation
+      });
+    }
+    bank.sections.push(newSec);
+  }
+  bankStore.banks.push(bank);
+  persistBanks();
+  closeModal('uploadModal');
+  resetUploadModal();
+  switchBank(bank.id);
+  toast(`题库「${name}」已保存，共 ${qid} 题`);
+}
+
+function resetUploadModal() {
+  pendingSections = null;
+  pendingRawFile = null;
+  document.getElementById('bankNameInput').value = '';
+  document.getElementById('pasteArea').value = '';
+  document.getElementById('fileChipWrap').innerHTML = '';
+  document.getElementById('parseProgress').classList.remove('show');
+  document.getElementById('previewBox').classList.remove('show');
+  hideParseError();
+  setParseStatus('准备解析…', '');
+  document.getElementById('btnSaveBank').style.display = 'none';
+  document.getElementById('btnParse').style.display = '';
+  document.getElementById('btnParse').disabled = false;
+  document.getElementById('btnParse').textContent = '🤖 开始 AI 解析';
+  document.getElementById('parseBar').style.width = '0%';
+  document.getElementById('parsePercent').textContent = '0%';
+  document.getElementById('parseLog').innerHTML = '';
+}
+
+// ============================================================
+// 文件读取（全部本地完成，不依赖外部 CDN）
+// ============================================================
+async function readFileAsText(file) {
+  const name = file.name.toLowerCase();
+  if (name.endsWith('.docx')) {
+    return extractDocxText(await file.arrayBuffer());
+  }
+  // 纯文本：先按 UTF-8 严格解码，失败则尝试 GBK
+  const buf = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    try { return new TextDecoder('gbk').decode(buf); }
+    catch { return new TextDecoder('utf-8').decode(buf); }
+  }
+}
+
+// 轻量 docx 文本提取：读取 ZIP 中的 word/document.xml 并抽取文字
+async function extractDocxText(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  const dv = new DataView(arrayBuffer);
+
+  // 1. 定位 End Of Central Directory
+  let eocd = -1;
+  const minScan = Math.max(0, bytes.length - 22 - 65536);
+  for (let i = bytes.length - 22; i >= minScan; i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('不是有效的 .docx 文件（ZIP 结构损坏）');
+
+  // 2. 在中央目录中查找 word/document.xml
+  const cdCount = dv.getUint16(eocd + 10, true);
+  let off = dv.getUint32(eocd + 16, true);
+  let entry = null;
+  const utf8 = new TextDecoder('utf-8');
+  for (let n = 0; n < cdCount; n++) {
+    if (off + 46 > bytes.length || dv.getUint32(off, true) !== 0x02014b50) break;
+    const method = dv.getUint16(off + 10, true);
+    const compSize = dv.getUint32(off + 20, true);
+    const nameLen = dv.getUint16(off + 28, true);
+    const extraLen = dv.getUint16(off + 30, true);
+    const commentLen = dv.getUint16(off + 32, true);
+    const localOff = dv.getUint32(off + 42, true);
+    const fname = utf8.decode(bytes.subarray(off + 46, off + 46 + nameLen));
+    if (fname === 'word/document.xml') {
+      entry = { method, compSize, localOff };
+      break;
+    }
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  if (!entry) throw new Error('docx 中未找到正文内容（word/document.xml）');
+  if (!entry.compSize) throw new Error('docx 内容为空或格式异常');
+
+  // 3. 读取本地头，定位数据起始
+  const lo = entry.localOff;
+  if (dv.getUint32(lo, true) !== 0x04034b50) throw new Error('docx 文件已损坏（本地头无效）');
+  const lNameLen = dv.getUint16(lo + 26, true);
+  const lExtraLen = dv.getUint16(lo + 28, true);
+  const dataStart = lo + 30 + lNameLen + lExtraLen;
+  const compBytes = bytes.subarray(dataStart, dataStart + entry.compSize);
+
+  // 4. 解压（0=存储，8=deflate）
+  let xmlBytes;
+  if (entry.method === 0) {
+    xmlBytes = compBytes;
+  } else if (entry.method === 8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('当前浏览器不支持解压 docx，请将文件另存为 .txt 后上传');
+    }
+    const stream = new Blob([compBytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    xmlBytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  } else {
+    throw new Error('不支持的 docx 压缩格式（method ' + entry.method + '）');
+  }
+
+  // 5. XML → 纯文本
+  const xml = new TextDecoder('utf-8').decode(xmlBytes);
+  return xml
+    .replace(/<w:tab\b[^>]*\/>/g, '\t')
+    .replace(/<w:br\b[^>]*\/>/g, '\n')
+    .replace(/<\/w:p>/g, '\n')
+    .replace(/<\/w:tc>/g, '\t')
+    .replace(/<\/w:tr>/g, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function handleFiles(files) {
+  if (!files || !files.length) return;
+  const file = files[0];
+  pendingRawFile = file;
+  document.getElementById('fileChipWrap').innerHTML =
+    `<span class="file-chip">📎 ${escapeHtml(file.name)}（${(file.size / 1024).toFixed(1)} KB）</span>`;
+  if (!document.getElementById('bankNameInput').value.trim()) {
+    document.getElementById('bankNameInput').value = file.name.replace(/\.[^.]+$/, '');
+  }
+  // JSON 文件直接预览导入结果
+  if (/\.jsonl?$/i.test(file.name)) {
+    startParse();
+  }
+}
+
+// ============================================================
+// 题库管理
+// ============================================================
+function ensureBuiltinBank() {
+  if (bankStore.banks.some(b => b.builtin)) return;
+  if (window.QUESTIONS_DATA && Array.isArray(window.QUESTIONS_DATA.sections)) {
+    const bank = {
+      id: 'builtin',
+      name: 'CET 英语真题（内置示例）',
+      builtin: true,
+      sections: window.QUESTIONS_DATA.sections.map(s => ({
+        title: s.title,
+        type: s.type || 'reading',
+        questions: s.questions.map(q => ({
+          id: q.id,
+          question: q.question,
+          options: q.options.map(o => String(o).replace(/^\s*\(?[A-Ha-h]\)?[\.\、\)\:：]\s*/, '').trim()),
+          answer: typeof q.answer === 'number' ? q.answer : -1,
+          explanation: q.explanation || ''
+        }))
+      }))
+    };
+    bankStore.banks.unshift(bank);
+    persistBanks();
+  }
+}
+
+function renderBankSelect() {
+  const sel = document.getElementById('bankSelect');
+  sel.innerHTML = bankStore.banks.map(b =>
+    `<option value="${b.id}" ${b.id === (currentBank && currentBank.id) ? 'selected' : ''}>${escapeHtml(b.name)}</option>`
+  ).join('') || '<option value="">（暂无题库）</option>';
+}
+
+function switchBank(bankId) {
+  stopExam();
+  const bank = bankStore.banks.find(b => b.id === bankId);
+  if (!bank) {
+    currentBank = null;
+    allSections = [];
+    currentQuestions = [];
+    renderBankSelect();
+    renderSidebar();
+    updateStats();
+    showWelcome();
+    return;
+  }
+  currentBank = bank;
+  allSections = bank.sections;
+  appState.currentBankId = bank.id;
+  persist();
+  currentMode = 'all';
+  currentIndex = 0;
+  practiceMode = 'sequential';
+  renderBankSelect();
+  renderSidebar();
+  updateModeTabs();
+  selectMode('all');
+}
+
+function renameBank() {
+  if (!currentBank) { toast('暂无题库'); return; }
+  const name = prompt('题库新名称：', currentBank.name);
+  if (name && name.trim()) {
+    currentBank.name = name.trim();
+    persistBanks();
+    renderBankSelect();
+    toast('已重命名');
+  }
+}
+
+function deleteBank() {
+  if (!currentBank) { toast('暂无题库'); return; }
+  if (currentBank.builtin) { toast('内置示例题库不可删除'); return; }
+  if (!confirm(`确定删除题库「${currentBank.name}」？该题库的做题记录也会一并清除。`)) return;
+  bankStore.banks = bankStore.banks.filter(b => b.id !== currentBank.id);
+  persistBanks();
+  // 清理状态
+  for (const sec of currentBank.sections) {
+    for (const q of sec.questions) {
+      delete appState.answers[q.id];
+      delete appState.correct[q.id];
+      delete appState.starred[q.id];
+    }
+  }
+  persist();
+  switchBank(bankStore.banks.length ? bankStore.banks[0].id : '');
+  toast('题库已删除');
+}
+
+function exportBank() {
+  if (!currentBank) { toast('暂无题库'); return; }
+  const data = {
+    name: currentBank.name,
+    sections: currentBank.sections.map(s => ({
+      title: s.title,
+      type: s.type,
+      questions: s.questions.map(q => ({
+        question: q.question,
+        options: q.options,
+        answer: q.answer,
+        explanation: q.explanation
+      }))
+    }))
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = currentBank.name.replace(/[\\/:*?"<>|]/g, '_') + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('已导出 JSON');
+}
+
+// ============================================================
+// 设置
+// ============================================================
+function openSettingsModal() {
+  document.getElementById('apiBaseInput').value = settings.apiBase;
+  document.getElementById('apiKeyInput').value = settings.apiKey;
+  document.getElementById('modelInput').value = settings.model;
+  document.getElementById('syncCodeInput').value = formatSyncCode(syncCfg.code || '');
+  refreshSyncStatus();
+  openModal('settingsModal');
+}
+
+function saveSettings() {
+  settings.apiBase = document.getElementById('apiBaseInput').value.trim() || DEFAULT_SETTINGS.apiBase;
+  settings.apiKey = document.getElementById('apiKeyInput').value.trim();
+  settings.model = document.getElementById('modelInput').value.trim() || DEFAULT_SETTINGS.model;
+  saveJSON(SETTINGS_KEY, settings);
+
+  // 同步码：输入框有内容则更新（空则保留原值，清除要用「清除同步码」按钮）
+  const codeInput = normalizeSyncCode(document.getElementById('syncCodeInput').value);
+  if (codeInput && codeInput !== syncCfg.code) {
+    syncCfg.code = codeInput;
+    syncCfg.lastError = '';
+    persistSyncCfg();
+  }
+  _syncKeyCache = { code: '', key: null }; // 配置可能变化，重置密钥缓存
+  refreshSyncStatus();
+
+  closeModal('settingsModal');
+  toast('设置已保存');
+  // 配置齐全时：先拉取合并（新设备输入同步码后保存即可恢复进度），
+  // 再排一次自动上传，保证"云端还没有记录"时也能立刻建立备份
+  if (syncCfg.code && settings.supabaseUrl && settings.supabaseAnonKey) {
+    syncDo('pull', { silent: true }).finally(() => scheduleSyncPush());
+  }
+}
+
+async function testConnection() {
+  const apiBase = document.getElementById('apiBaseInput').value.trim().replace(/\/+$/, '');
+  const apiKey = document.getElementById('apiKeyInput').value.trim();
+  const modelInput = document.getElementById('modelInput');
+  if (!apiBase || !apiKey) { toast('请填写 API 地址和 Key'); return; }
+  toast('正在测试连接…');
+  try {
+    const resp = await fetch(apiBase + '/models', {
+      headers: { 'Authorization': 'Bearer ' + apiKey }
+    });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const data = await resp.json();
+    const models = (data.data || []).map(m => m.id);
+    const list = document.getElementById('modelList');
+    list.innerHTML = models.map(id => `<option value="${escapeHtml(id)}">`).join('');
+    if (models.length && !models.includes(modelInput.value)) {
+      // 若当前模型不在列表里，保留输入但提示
+      toast(`连接成功！共 ${models.length} 个可用模型（下拉可选）`);
+    } else {
+      toast(`连接成功！共 ${models.length} 个可用模型`);
+    }
+  } catch (e) {
+    toast('连接失败: ' + e.message);
+  }
+}
+
+// ============================================================
+// 进度同步（同步码 + 端到端加密 + Supabase，无后端）
+// 原理：进度 JSON 用同步码派生的密钥 AES-GCM 加密后上传；
+//       云端只存密文 + SHA-256(同步码) 作为行键，服务器无法解密。
+//       换设备输入同一同步码 → 解密 → 与本地按新旧合并。
+// ============================================================
+const SYNC_KEY = 'quiz_sync_v1';
+const SYNC_SALT = 'dsh-sync-v1';
+let syncCfg = { ...{ code: '', lastSyncAt: 0, lastError: '' }, ...loadJSON(SYNC_KEY, {}) };
+let syncing = false;
+let syncTimer = null;
+let _syncKeyCache = { code: '', key: null };
+
+function persistSyncCfg() { saveJSON(SYNC_KEY, syncCfg); }
+
+function normalizeSyncCode(s) {
+  return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function formatSyncCode(s) {
+  return (String(s || '').match(/.{1,4}/g) || []).join('-');
+}
+function currentSyncCode() {
+  const input = document.getElementById('syncCodeInput');
+  const raw = (input && input.value.trim()) || syncCfg.code || '';
+  return normalizeSyncCode(raw);
+}
+function syncSupported() {
+  return typeof crypto !== 'undefined' && !!crypto.subtle;
+}
+
+function generateSyncCode() {
+  if (!syncSupported()) { toast('当前环境不支持加密同步'); return; }
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const alph = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉易混的 I/O/0/1
+  let raw = '';
+  for (const b of bytes) raw += alph[b % alph.length];
+  const input = document.getElementById('syncCodeInput');
+  input.value = formatSyncCode(raw);
+  toast('已生成同步码！点「💾 保存」生效，并请立刻记下这串码');
+}
+
+function clearSyncCode() {
+  syncCfg = { code: '', lastSyncAt: 0, lastError: '' };
+  persistSyncCfg();
+  const input = document.getElementById('syncCodeInput');
+  if (input) input.value = '';
+  refreshSyncStatus();
+  toast('已清除本机同步码（云端数据仍保留）');
+}
+
+function refreshSyncStatus() {
+  const el = document.getElementById('syncStatus');
+  if (!el) return;
+  if (!settings.supabaseUrl || !settings.supabaseAnonKey) {
+    el.textContent = '⚠️ 云端同步暂不可用，请联系部署者';
+    el.style.color = 'var(--text-secondary)';
+    return;
+  }
+  if (!syncCfg.code) {
+    el.textContent = '未设置同步码：点「🎲 生成」新建，或粘贴已有同步码后保存';
+    el.style.color = 'var(--text-secondary)';
+    return;
+  }
+  if (syncCfg.lastError) {
+    el.textContent = '❌ 上次同步失败: ' + syncCfg.lastError;
+    el.style.color = 'var(--danger)';
+    return;
+  }
+  const t = syncCfg.lastSyncAt ? new Date(syncCfg.lastSyncAt).toLocaleString() : '尚未同步';
+  el.textContent = '✅ 已配置 · 上次同步: ' + t + '（本地改动 4 秒后自动上传）';
+  el.style.color = 'var(--success)';
+}
+
+// ---- 密钥派生与加解密 ----
+async function getSyncKey(code) {
+  const nc = normalizeSyncCode(code); // 底层也规范化，保证同一把码无论怎么输入都派生同一密钥
+  if (_syncKeyCache.code === nc && _syncKeyCache.key) return _syncKeyCache.key;
+  const enc = new TextEncoder();
+  const baseKey = await crypto.subtle.importKey('raw', enc.encode(nc), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: enc.encode(SYNC_SALT), iterations: 120000, hash: 'SHA-256' },
+    baseKey,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt']
+  );
+  _syncKeyCache = { code: nc, key };
+  return key;
+}
+
+function bytesToB64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(s);
+}
+function b64ToBytes(s) {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function hashSyncCode(code) {
+  const nc = normalizeSyncCode(code);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nc));
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function encryptSyncPayload(obj, code) {
+  const key = await getSyncKey(code);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(obj)));
+  return 'v1.' + bytesToB64(iv) + '.' + bytesToB64(new Uint8Array(ct));
+}
+
+async function decryptSyncPayload(str, code) {
+  const parts = String(str || '').split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') throw new Error('云端数据版本不兼容');
+  const key = await getSyncKey(code);
+  let pt;
+  try {
+    pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(parts[1]) }, key, b64ToBytes(parts[2]));
+  } catch {
+    throw new Error('同步码错误或数据损坏（无法解密）');
+  }
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+// ---- Supabase REST（PostgREST，浏览器直连） ----
+function supabaseHeaders() {
+  return {
+    'apikey': settings.supabaseAnonKey,
+    'Authorization': 'Bearer ' + settings.supabaseAnonKey,
+    'Content-Type': 'application/json'
+  };
+}
+async function supabaseFetch(pathname, opts) {
+  // 兼容用户粘贴两种格式：'https://xxx.supabase.co' 或 'https://xxx.supabase.co/rest/v1/'
+  let base = String(settings.supabaseUrl || '').trim().replace(/\/+$/, '');
+  base = base.replace(/\/rest\/v1$/i, '');
+  if (!base) throw new Error('云端地址未配置');
+  const resp = await fetch(base + pathname, {
+    method: (opts && opts.method) || 'GET',
+    headers: { ...supabaseHeaders(), ...((opts && opts.headers) || {}) },
+    body: opts && opts.body
+  });
+  if (!resp.ok) {
+    let detail = '';
+    try { detail = (await resp.text()).slice(0, 200); } catch {}
+    throw new Error('HTTP ' + resp.status + ' ' + detail);
+  }
+  const text = await resp.text();
+  return text ? JSON.parse(text) : null;
+}
+
+// ---- 载荷构建与合并 ----
+function buildSyncPayload() {
+  return {
+    v: 1,
+    updatedAt: appState.updatedAt || 0,
+    state: {
+      answers: appState.answers || {},
+      correct: appState.correct || {},
+      starred: appState.starred || {},
+      theme: appState.theme,
+      currentBankId: appState.currentBankId,
+      examHistory: appState.examHistory || []
+    },
+    banks: bankStore.banks.filter(b => !b.builtin) // 内置题库随网站发布，不同步
+  };
+}
+
+function mergeMaps(localM, remoteM, remoteWins) {
+  const out = { ...localM };
+  for (const k of Object.keys(remoteM || {})) {
+    if (remoteWins || !(k in out)) out[k] = remoteM[k];
+  }
+  return out;
+}
+
+function mergeHistory(localH, remoteH, remoteWins) {
+  const out = [...(localH || [])];
+  const idx = new Map(out.map((e, i) => [e && e.date, i]));
+  for (const e of (remoteH || [])) {
+    const key = e && e.date;
+    if (key != null && idx.has(key)) {
+      if (remoteWins) out[idx.get(key)] = e;
+    } else {
+      out.push(e);
+      if (key != null) idx.set(key, out.length - 1);
+    }
+  }
+  return out;
+}
+
+function mergeBanks(localB, remoteB, remoteWins) {
+  const out = [...(localB || [])];
+  const idx = new Map(out.map((b, i) => [b.id, i]));
+  for (const b of (remoteB || [])) {
+    if (!b || !b.id) continue;
+    if (idx.has(b.id)) {
+      if (remoteWins) out[idx.get(b.id)] = b;
+    } else {
+      out.push(b);
+      idx.set(b.id, out.length - 1);
+    }
+  }
+  return out;
+}
+
+// 把云端数据与本地合并；返回 true 表示本地发生了变化
+// followBank=true（手动恢复/启动拉取）：跟随云端记录的当前题库位置
+// followBank=false（推送前的防覆盖合并）：只并数据，不打断当前做题界面
+function applySyncData(remote, followBank) {
+  if (followBank === undefined) followBank = true;
+  if (!remote || remote.v !== 1) throw new Error('云端数据版本不兼容');
+  const local = buildSyncPayload();
+  const remoteWins = (remote.updatedAt || 0) > (local.updatedAt || 0);
+  const L = local.state;
+  const R = remote.state || {};
+
+  // 键序与 buildSyncPayload 保持一致，保证"无变化"时 stringify 相等
+  const mergedState = {
+    answers: mergeMaps(L.answers, R.answers, remoteWins),
+    correct: mergeMaps(L.correct, R.correct, remoteWins),
+    starred: mergeMaps(L.starred, R.starred, remoteWins),
+    theme: remoteWins ? (R.theme || L.theme) : (L.theme || R.theme),
+    currentBankId: followBank
+      ? (remoteWins ? (R.currentBankId || L.currentBankId) : (L.currentBankId || R.currentBankId))
+      : L.currentBankId,
+    examHistory: mergeHistory(L.examHistory, R.examHistory, remoteWins)
+  };
+  const mergedBanks = mergeBanks(local.banks, remote.banks || [], remoteWins);
+
+  const changed = JSON.stringify(mergedState) !== JSON.stringify(L)
+    || JSON.stringify(mergedBanks) !== JSON.stringify(local.banks);
+  if (!changed) return false;
+
+  appState.answers = mergedState.answers;
+  appState.correct = mergedState.correct;
+  appState.starred = mergedState.starred;
+  appState.examHistory = mergedState.examHistory;
+  appState.theme = mergedState.theme;
+
+  // 主题立即生效
+  const wantDark = appState.theme === 'dark';
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  if (wantDark !== isDark) {
+    if (wantDark) document.documentElement.setAttribute('data-theme', 'dark');
+    else document.documentElement.removeAttribute('data-theme');
+  }
+
+  // 题库合并：内置题库保留在最前，其余按 id 并集
+  const builtin = bankStore.banks.filter(b => b.builtin);
+  bankStore.banks = [...builtin, ...mergedBanks];
+  persistBanks();
+
+  // 定位当前题库：优先跟随云端位置；位置无效则保持本地，本地也没有则用第一个
+  let targetId = mergedState.currentBankId;
+  if (!bankStore.banks.some(b => b.id === targetId)) {
+    targetId = (currentBank && bankStore.banks.some(b => b.id === currentBank.id))
+      ? currentBank.id
+      : (bankStore.banks[0] && bankStore.banks[0].id) || '';
+  }
+  appState.currentBankId = targetId;
+
+  persist(); // 同时刷新 updatedAt，标记"合并后的本地为最新"
+
+  // 重绘
+  const cb = bankStore.banks.find(b => b.id === targetId);
+  if (followBank && cb && (!currentBank || currentBank.id !== cb.id)) {
+    switchBank(cb.id);
+  } else {
+    if (cb) { currentBank = cb; allSections = cb.sections; }
+    renderBankSelect();
+    renderSidebar();
+    updateModeTabs();
+    renderQuestion();
+    updateStats();
+  }
+  return true;
+}
+
+// ---- 同步操作 ----
+// 推送前先拉取云端做一次防覆盖合并：绝不让本机的旧数据盖掉云端较新的进度
+async function doPush(code) {
+  const hash = await hashSyncCode(code);
+  let remotePayload = null;
+  try {
+    const rows = await supabaseFetch('/rest/v1/rpc/pull_progress', {
+      method: 'POST',
+      body: JSON.stringify({ p_hash: hash })
+    });
+    if (Array.isArray(rows) && rows.length && rows[0].payload) {
+      remotePayload = await decryptSyncPayload(rows[0].payload, code);
+    }
+  } catch (e) {
+    // 云端读不到（网络/首次创建）不阻止上传；但"解密失败"说明同步码不对，必须中止
+    if (e && /无法解密|版本不兼容/.test(e.message || '')) throw e;
+    console.warn('推送前读取云端失败，将直接上传', e);
+  }
+  if (remotePayload) applySyncData(remotePayload, false);
+
+  const payload = buildSyncPayload();
+  if (JSON.stringify(payload).length > 800000) payload.banks = []; // 超大题库不上传，进度本身很小
+  const enc = await encryptSyncPayload(payload, code);
+  await supabaseFetch('/rest/v1/rpc/push_progress', {
+    method: 'POST',
+    body: JSON.stringify({ p_hash: hash, p_payload: enc })
+  });
+  syncCfg.lastSyncAt = Date.now();
+  syncCfg.lastError = '';
+  persistSyncCfg();
+}
+
+async function doPull(code) {
+  const hash = await hashSyncCode(code);
+  const rows = await supabaseFetch('/rest/v1/rpc/pull_progress', {
+    method: 'POST',
+    body: JSON.stringify({ p_hash: hash })
+  });
+  if (!Array.isArray(rows) || !rows.length || !rows[0].payload) {
+    syncCfg.lastSyncAt = Date.now();
+    syncCfg.lastError = '';
+    persistSyncCfg();
+    return '云端还没有记录。若你已有备份，多半是同步码输错了（请核对后重试）；新设备首次同步则点「⬆️ 立即上传」';
+  }
+  const remote = await decryptSyncPayload(rows[0].payload, code);
+  const changed = applySyncData(remote, true);
+  if (changed) {
+    await doPush(code); // 把合并结果写回，多端收敛
+  } else {
+    syncCfg.lastSyncAt = Date.now();
+    syncCfg.lastError = '';
+    persistSyncCfg();
+  }
+  return changed ? '✅ 已恢复并合并云端进度' : '云端进度与本地一致';
+}
+
+async function syncDo(op, opts) {
+  opts = opts || {};
+  if (syncing) { if (!opts.silent) toast('同步进行中…'); return; }
+  if (!syncSupported()) { if (!opts.silent) toast('当前环境不支持加密同步（需 https 或本地文件打开）'); return; }
+  const code = currentSyncCode();
+  if (!code || code.length < 12) {
+    if (!opts.silent) toast('请先生成或输入同步码（至少12位）');
+    return;
+  }
+  if (!settings.supabaseUrl || !settings.supabaseAnonKey) {
+    if (!opts.silent) toast('云端同步暂不可用，请联系部署者');
+    return;
+  }
+  syncing = true;
+  if (syncTimer) { clearTimeout(syncTimer); syncTimer = null; }
+  try {
+    const msg = op === 'push' ? (await doPush(code), '✅ 进度已上传云端') : await doPull(code);
+    if (!opts.silent) toast(msg);
+    return msg;
+  } catch (e) {
+    console.warn('同步失败', e);
+    syncCfg.lastError = e.message || String(e);
+    persistSyncCfg();
+    if (!opts.silent) toast('同步失败: ' + (e.message || e));
+  } finally {
+    syncing = false;
+    refreshSyncStatus();
+  }
+}
+
+// 本地改动后的自动上传（防抖 4 秒）
+function scheduleSyncPush() {
+  if (!syncCfg.code || !settings.supabaseUrl || !settings.supabaseAnonKey) return;
+  if (syncTimer) clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    syncTimer = null;
+    if (syncing) return;
+    syncDo('push', { silent: true });
+  }, 4000);
+}
+
+// 启动时静默拉取（配置了同步码才拉）
+function initSync() {
+  refreshSyncStatus();
+  if (syncCfg.code && settings.supabaseUrl && settings.supabaseAnonKey) {
+    syncDo('pull', { silent: true });
+  }
+}
+
+// ============================================================
+// Modal 通用
+// ============================================================
+function openModal(id) { document.getElementById(id).classList.add('show'); }
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+  if (id === 'uploadModal') resetUploadModal();
+}
+function openUploadModal() {
+  resetUploadModal();
+  openModal('uploadModal');
+}
+
+// ============================================================
+// 练习引擎
+// ============================================================
+function loadQuestions() {
+  ensureBuiltinBank();
+  if (bankStore.banks.length === 0) {
+    renderBankSelect();
+    renderSidebar();
+    updateStats();
+    showWelcome(true);
+    return;
+  }
+  const saved = bankStore.banks.find(b => b.id === appState.currentBankId);
+  switchBank(saved ? saved.id : bankStore.banks[0].id);
+}
+
+function renderSidebar() {
+  const list = document.getElementById('sectionList');
+  list.innerHTML = '';
+  allSections.forEach(s => {
+    const done = countDone(s.questions);
+    const total = s.questions.length;
+    const progressClass = done === total && total > 0 ? 'done' : '';
+    const icon = s.type === 'reading' ? '📖' : s.type === 'listening' ? '🎧' : '📄';
+
+    const el = document.createElement('div');
+    el.className = 'section-item' + (currentMode === s.title ? ' active' : '');
+    el.innerHTML = `
+      <div class="section-info">
+        <span class="section-name" title="${escapeHtml(s.title)}">${escapeHtml(s.title)}</span>
+        <span class="section-meta">${icon} ${total}题</span>
+      </div>
+      <span class="section-progress ${progressClass}">${done}/${total}</span>`;
+    el.onclick = () => selectMode(s.title);
+    list.appendChild(el);
+  });
+  if (allSections.length === 0) {
+    list.innerHTML = '<div style="font-size:12px;color:var(--text-secondary);padding:4px">暂无章节</div>';
+  }
+}
+
+function countDone(questions) {
+  return questions.filter(q => appState.answers[q.id] !== undefined).length;
+}
+
+function selectMode(mode, newPracticeMode) {
+  stopExam();
+  currentMode = mode;
+  currentIndex = 0;
+
+  if (newPracticeMode) {
+    practiceMode = newPracticeMode;
+  } else if (mode === 'wrong') {
+    practiceMode = 'wrong';
+  } else if (mode === 'starred') {
+    practiceMode = 'starred';
+  } else if (mode !== 'all' && practiceMode === 'exam') {
+    practiceMode = 'sequential';
+  }
+
+  let questions = [];
+  if (mode === 'all') {
+    questions = allSections.flatMap(s => s.questions);
+  } else if (mode === 'wrong') {
+    questions = getAllWrongQuestions();
+  } else if (mode === 'starred') {
+    questions = getAllStarredQuestions();
+  } else {
+    const section = allSections.find(s => s.title === mode);
+    if (section) questions = section.questions;
+  }
+
+  if (practiceMode === 'random') {
+    questions = shuffle([...questions]);
+  }
+
+  currentQuestions = questions;
+  renderSidebar();
+  updateModeTabs();
+  renderQuestion();
+  updateStats();
+
+  document.getElementById('sidebar').classList.remove('open');
+  document.getElementById('overlay').classList.remove('show');
+}
+
+function getAllWrongQuestions() {
+  return allSections.flatMap(s => s.questions)
+    .filter(q => appState.answers[q.id] !== undefined && !appState.correct[q.id]);
+}
+
+function getAllStarredQuestions() {
+  return allSections.flatMap(s => s.questions)
+    .filter(q => appState.starred[q.id]);
+}
+
+function setPracticeMode(mode) {
+  stopExam();
+  practiceMode = mode;
+  updateModeTabs();
+
+  if (mode === 'exam') {
+    const all = allSections.flatMap(s => s.questions);
+    if (all.length === 0) { toast('题库为空'); return; }
+    currentMode = 'exam';
+    currentQuestions = shuffle([...all]).slice(0, Math.min(50, all.length));
+    currentIndex = 0;
+    startExam();
+  } else if (mode === 'wrong') {
+    selectMode('wrong');
+    return;
+  } else if (mode === 'starred') {
+    selectMode('starred');
+    return;
+  } else if (currentMode === 'exam' || currentMode === 'wrong' || currentMode === 'starred') {
+    selectMode('all', mode);
+    return;
+  } else {
+    practiceMode = mode;
+    updateModeTabs();
+    if (currentMode === 'all') {
+      let qs = allSections.flatMap(s => s.questions);
+      currentQuestions = mode === 'random' ? shuffle([...qs]) : [...qs];
+    } else {
+      const section = allSections.find(s => s.title === currentMode);
+      if (section) {
+        currentQuestions = mode === 'random' ? shuffle([...section.questions]) : [...section.questions];
+      }
+    }
+    currentIndex = 0;
+    renderSidebar();
+    renderQuestion();
+    updateStats();
+  }
+  if (mode === 'exam') renderQuestion();
+}
+
+function updateModeTabs() {
+  document.querySelectorAll('.mode-tab').forEach(tab => {
+    tab.classList.toggle('active', tab.dataset.mode === practiceMode);
+  });
+}
+
+// ===== HTML ESCAPING =====
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text == null ? '' : String(text);
+  return div.innerHTML;
+}
+
+// ===== QUESTION RENDERING =====
+function renderQuestion() {
+  const container = document.getElementById('questionContent');
+
+  if (currentQuestions.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">🎉</div>
+        <h3>${currentMode === 'wrong' ? '没有错题！' : currentMode === 'starred' ? '还没有收藏题目' : '暂无题目'}</h3>
+        <p style="margin-top:8px;color:var(--text-secondary)">
+          ${currentMode === 'wrong' ? '继续保持！所有题目都做对了。' :
+            currentMode === 'starred' ? '点击题目旁的 ⭐ 按钮收藏题目。' :
+            '点击右上角「⬆️ 上传题库」，用 AI 解析你的题库后开始刷题。'}
+        </p>
+        ${currentMode !== 'wrong' && currentMode !== 'starred' ? `
+        <button class="btn primary" style="margin:20px auto 0" onclick="openUploadModal()">⬆️ 上传题库</button>` : ''}
+      </div>`;
+    return;
+  }
+
+  if (currentIndex >= currentQuestions.length) {
+    showCompletion();
+    return;
+  }
+
+  const q = currentQuestions[currentIndex];
+  const userAnswer = appState.answers[q.id];
+  const isAnswered = userAnswer !== undefined;
+  const isCorrect = appState.correct[q.id];
+  const total = currentQuestions.length;
+  const hasAnswer = q.answer >= 0 && q.answer < q.options.length;
+
+  container.innerHTML = `
+    <div class="question-header">
+      <span class="question-badge">${currentIndex + 1} / ${total}</span>
+      <div style="display:flex;align-items:center;gap:12px">
+        <span class="question-source">${escapeHtml(getQuestionSource(q))}</span>
+        <button class="btn small" onclick="toggleStar('${q.id}', event)" style="font-size:18px;padding:2px 6px">
+          ${appState.starred[q.id] ? '⭐' : '☆'}
+        </button>
+      </div>
+    </div>
+    <div class="question-text">${escapeHtml(q.question)}</div>
+    <div class="options-list">
+      ${q.options.map((opt, i) => {
+        let cls = 'option-item';
+        if (isAnswered) {
+          if (hasAnswer && i === q.answer) {
+            cls += ' correct';
+          } else if (i === userAnswer && !isCorrect) {
+            cls += ' wrong';
+          }
+        }
+        if (userAnswer === i) cls += ' selected';
+        return `
+          <div class="${cls}" onclick="selectAnswer(${currentIndex}, ${i})">
+            <span class="option-letter">${String.fromCharCode(65+i)}</span>
+            <span style="white-space:pre-wrap">${escapeHtml(opt)}</span>
+          </div>`;
+      }).join('')}
+    </div>
+
+    ${isAnswered && hasAnswer ? `
+      <div class="explanation-box show">
+        ${isCorrect ? '✅ 回答正确！' : '❌ 回答错误。'}
+        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
+        <br>📌 正确答案：${String.fromCharCode(65 + q.answer)}. ${escapeHtml(q.options[q.answer] || '')}
+      </div>
+    ` : ''}
+
+    ${isAnswered && !hasAnswer ? `
+      <div class="explanation-box show">
+        ⚠️ 此题暂无标准答案。
+        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
+      </div>
+    ` : ''}
+
+    <div class="question-nav">
+      <button class="btn" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''}>⬅ 上一题</button>
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:6px">
+        <div class="progress-bar-wrap" style="width:100%">
+          <div class="progress-bar-fill" style="width:${((currentIndex+1)/total*100).toFixed(1)}%"></div>
+        </div>
+        <span style="font-size:11px;color:var(--text-secondary)">${currentIndex+1} / ${total}</span>
+      </div>
+      <button class="btn" onclick="nextQuestion()">下一题 ➡</button>
+    </div>
+
+    ${practiceMode === 'exam' ? `
+      <div style="text-align:center;margin-top:16px">
+        <button class="btn danger" onclick="submitExam()">📝 交卷</button>
+        <span class="exam-timer" id="examTimer" style="margin-left:16px"></span>
+      </div>
+    ` : ''}
+  `;
+  if (practiceMode === 'exam') updateExamTimer();
+}
+
+function getQuestionSource(q) {
+  if (!currentBank) return '';
+  for (const s of currentBank.sections) {
+    if (s.questions.some(sq => sq.id === q.id)) {
+      return currentBank.name + ' · ' + s.title;
+    }
+  }
+  return currentBank.name;
+}
+
+// ===== ANSWER HANDLING =====
+function selectAnswer(qIndex, optionIndex) {
+  if (qIndex < 0 || qIndex >= currentQuestions.length) return;
+  const q = currentQuestions[qIndex];
+  if (optionIndex < 0 || optionIndex >= q.options.length) return;
+
+  appState.answers[q.id] = optionIndex;
+  appState.correct[q.id] = (q.answer >= 0) ? (optionIndex === q.answer) : true;
+
+  persist();
+  updateStats();
+  renderSidebar();
+  renderQuestion();
+}
+
+function prevQuestion() {
+  if (currentIndex > 0) {
+    currentIndex--;
+    renderQuestion();
+  }
+}
+
+function nextQuestion() {
+  if (currentIndex < currentQuestions.length - 1) {
+    currentIndex++;
+    renderQuestion();
+  }
+}
+
+function toggleStar(qid, evt) {
+  if (evt) evt.stopPropagation();
+  appState.starred[qid] = !appState.starred[qid];
+  persist();
+  updateStats();
+  renderQuestion();
+}
+
+// ===== EXAM MODE =====
+function startExam() {
+  stopExam();
+  examSeconds = 0;
+  updateExamTimer();
+  examTimer = setInterval(() => {
+    examSeconds++;
+    updateExamTimer();
+  }, 1000);
+  renderQuestion();
+}
+
+function stopExam() {
+  if (examTimer) {
+    clearInterval(examTimer);
+    examTimer = null;
+  }
+}
+
+function updateExamTimer() {
+  const el = document.getElementById('examTimer');
+  if (el) {
+    const m = Math.floor(examSeconds / 60);
+    const s = examSeconds % 60;
+    el.textContent = `⏱ ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  }
+}
+
+function submitExam() {
+  stopExam();
+  const total = currentQuestions.length;
+  const answered = currentQuestions.filter(q => appState.answers[q.id] !== undefined).length;
+  const correct = currentQuestions.filter(q => appState.correct[q.id]).length;
+  const score = total > 0 ? Math.round(correct / total * 100) : 0;
+
+  appState.examHistory = appState.examHistory || [];
+  appState.examHistory.push({
+    date: new Date().toISOString(),
+    score, correct, total, time: examSeconds
+  });
+  persist();
+
+  const m = Math.floor(examSeconds / 60);
+  const s = examSeconds % 60;
+
+  document.getElementById('questionContent').innerHTML = `
+    <div class="exam-result">
+      <div class="exam-score">${score}</div>
+      <div class="exam-grade" style="color:${score >= 60 ? 'var(--success)' : 'var(--danger)'};font-size:24px;font-weight:700">
+        ${score >= 90 ? '🏆 优秀！' : score >= 60 ? '👍 及格' : '💪 继续努力'}
+      </div>
+      <div style="margin-top:20px;color:var(--text-secondary);line-height:2">
+        <p>⏱ 用时: ${m}分${s}秒</p>
+        <p>✅ 正确: ${correct} / ${total}</p>
+        <p>📝 已答: ${answered} / ${total}</p>
+        <p>📊 正确率: ${score}%</p>
+      </div>
+      <div style="margin-top:24px;display:flex;gap:12px;justify-content:center">
+        <button class="btn primary" onclick="setPracticeMode('sequential')">返回练习</button>
+        <button class="btn" onclick="setPracticeMode('exam')">再来一次</button>
+      </div>
+    </div>`;
+}
+
+// ===== COMPLETION =====
+function showCompletion() {
+  const correct = currentQuestions.filter(q => appState.correct[q.id]).length;
+  const total = currentQuestions.length;
+  const score = total > 0 ? Math.round(correct / total * 100) : 0;
+
+  document.getElementById('questionContent').innerHTML = `
+    <div class="exam-result">
+      <div class="exam-score">${score}</div>
+      <div class="exam-grade" style="font-size:24px;font-weight:700">
+        🎉 已完成全部 ${total} 题！
+      </div>
+      <div style="margin-top:20px;color:var(--text-secondary);line-height:2">
+        <p>✅ 正确: ${correct} / ${total}</p>
+        <p>📊 正确率: ${score}%</p>
+      </div>
+      <div style="margin-top:24px;display:flex;gap:12px;justify-content:center">
+        <button class="btn primary" onclick="resetAndRetry()">🔄 重新开始</button>
+        <button class="btn" onclick="selectMode('all')">📋 全部题目</button>
+      </div>
+    </div>`;
+}
+
+function resetAndRetry() {
+  currentIndex = 0;
+  if (practiceMode === 'random') {
+    currentQuestions = shuffle([...currentQuestions]);
+  }
+  renderQuestion();
+}
+
+// ===== STATISTICS =====
+function updateStats() {
+  const allQuestions = allSections.flatMap(s => s.questions);
+  const total = allQuestions.length;
+  const answered = allQuestions.filter(q => appState.answers[q.id] !== undefined).length;
+  const correct = allQuestions.filter(q => appState.correct[q.id]).length;
+  const wrong = allQuestions.filter(q => appState.answers[q.id] !== undefined && !appState.correct[q.id]).length;
+  const starred = allQuestions.filter(q => appState.starred[q.id]).length;
+  const accuracy = answered > 0 ? Math.round(correct / answered * 100) : 0;
+
+  document.getElementById('statTotal').textContent = total;
+  document.getElementById('statDone').textContent = answered;
+  document.getElementById('statAccuracy').textContent = accuracy + '%';
+  document.getElementById('statWrong').textContent = wrong;
+  document.getElementById('statStar').textContent = starred;
+  document.getElementById('wrongCount').textContent = wrong + '题';
+  document.getElementById('starCount').textContent = starred + '题';
+}
+
+// ===== THEME =====
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme');
+  const next = current === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  appState.theme = next;
+  persist();
+}
+
+function applyTheme() {
+  if (appState.theme === 'dark') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+}
+
+// ===== SIDEBAR TOGGLE (Mobile) =====
+function toggleSidebar() {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('overlay');
+  sidebar.classList.toggle('open');
+  overlay.classList.toggle('show');
+}
+
+// ===== KEYBOARD SHORTCUTS =====
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.show').forEach(m => m.classList.remove('show'));
+    return;
+  }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+  if (document.querySelector('.modal-overlay.show')) return;
+
+  if (e.key === 'ArrowLeft') { e.preventDefault(); prevQuestion(); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); nextQuestion(); }
+  if (['1','2','3','4'].includes(e.key)) {
+    e.preventDefault();
+    const idx = parseInt(e.key) - 1;
+    if (currentQuestions[currentIndex] && idx < currentQuestions[currentIndex].options.length) {
+      selectAnswer(currentIndex, idx);
+    }
+  }
+  if (e.key === 'a' || e.key === 'A') { e.preventDefault(); selectAnswer(currentIndex, 0); }
+  if (e.key === 'b' || e.key === 'B') { e.preventDefault(); selectAnswer(currentIndex, 1); }
+  if (e.key === 'c' || e.key === 'C') { e.preventDefault(); selectAnswer(currentIndex, 2); }
+  if (e.key === 'd' || e.key === 'D') { e.preventDefault(); selectAnswer(currentIndex, 3); }
+});
+
+// ===== WELCOME =====
+function showWelcome(noBank) {
+  document.getElementById('questionContent').innerHTML = `
+    <div style="text-align:center;padding:60px 20px">
+      <div style="font-size:64px;margin-bottom:16px">🤖</div>
+      <h2>${noBank ? '先上传一个题库吧' : '欢迎使用智能刷题工具'}</h2>
+      <p style="margin-top:12px;color:var(--text-secondary);line-height:1.9">
+        上传 Word / 文本题库，AI 自动解析成结构化题目<br>
+        支持顺序练习、随机练习、模拟考试、错题重做<br>
+        自动记录错题、支持收藏题目、多题库管理<br>
+        <span style="font-size:13px;color:var(--text-secondary)">
+          快捷键: ← → 翻题 | ABCD/1234 选择答案 | Esc 关闭弹窗
+        </span>
+      </p>
+      <button class="btn primary" style="margin:24px auto 0;padding:12px 28px;font-size:16px" onclick="openUploadModal()">⬆️ 上传题库，开始刷题</button>
+    </div>`;
+}
+
+// ===== UTILITIES =====
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// ===== UPLOAD EVENTS =====
+(function initUploadEvents() {
+  const zone = document.getElementById('uploadZone');
+  const input = document.getElementById('fileInput');
+  zone.addEventListener('click', () => input.click());
+  input.addEventListener('change', () => handleFiles(input.files));
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault();
+    zone.classList.remove('dragover');
+    if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+  // 粘贴图片/文件到弹窗
+  document.getElementById('uploadModal').addEventListener('paste', e => {
+    if (e.clipboardData.files && e.clipboardData.files.length) {
+      handleFiles(e.clipboardData.files);
+    }
+  });
+})();
+
+// ===== INIT =====
+applyTheme();
+loadQuestions();
+initSync();
+</script>
+</body>
+</html>

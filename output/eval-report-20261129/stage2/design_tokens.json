@@ -1,0 +1,35 @@
+{
+  "$name": "academic-paper",
+  "$description": "中文学术实验报告主题（基于 academic-paper 主题）",
+  "typography": {
+    "fontFamily": {
+      "heading": "黑体, SimHei",
+      "body": "宋体, SimSun"
+    },
+    "fontSize": {
+      "coverTitle": "22pt",
+      "h1": "15pt",
+      "h2": "14pt",
+      "body": "12pt"
+    },
+    "lineHeight": { "body": 1.5 },
+    "fontWeight": { "heading": "bold", "body": "normal" }
+  },
+  "color": {
+    "primary": "#000000",
+    "text": "#000000",
+    "background": "#ffffff"
+  },
+  "spacing": {
+    "paragraph": "0.5em",
+    "indent": "2em",
+    "sectionGap": "1.5em"
+  },
+  "layout": {
+    "pageSize": "A4",
+    "marginTop": "3.0cm",
+    "marginBottom": "2.5cm",
+    "marginLeft": "3.0cm",
+    "marginRight": "2.5cm"
+  }
+}
