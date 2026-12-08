@@ -4,6 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>智能刷题工具 - AI 题库解析练习</title>
+<script data-https-upgrade>
+// 强制 HTTPS：http 与 https 是不同的 localStorage 源，混用会导致做题进度分裂成两份。
+// 部署在域名下时自动升级；本地 file:// 与 127.0.0.1/localhost 测试不受影响。
+(function () {
+  var h = location.hostname;
+  if (location.protocol === 'http:' && h && h !== 'localhost' && h !== '127.0.0.1') {
+    location.replace(location.href.replace(/^http:/, 'https:'));
+  }
+})();
+</script>
 <style>
 /* ===== CSS Variables & Reset ===== */
 :root {
