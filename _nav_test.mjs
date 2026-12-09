@@ -13,6 +13,7 @@ const grab = (name) => {
 
 globalThis.practiceMode = 'sequential';
 globalThis.currentMode = 'all';
+globalThis.currentSectionIdx = -1;
 globalThis.currentIndex = 0;
 globalThis.currentQuestions = [];
 globalThis.allSections = [];
@@ -63,6 +64,7 @@ check('全部完成：切到全库视图并触发完成页', globalThis.currentM
 
 // 4. all 模式末尾：显示完成页而不是卡住
 globalThis.currentMode = 'all';
+globalThis.currentSectionIdx = -1;
 globalThis.currentQuestions = [A, B, C];
 globalThis.currentIndex = 2;
 api.nextQuestion();

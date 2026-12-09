@@ -30,6 +30,7 @@ globalThis.appState = {
   starred: {}, drafts: { 'bank_r_q2': '上次没写完的草稿' }, examHistory: []
 };
 globalThis.currentMode = 'wrong';
+globalThis.currentSectionIdx = -1;
 globalThis.practiceMode = 'wrong';
 globalThis.revealedSet = new Set();
 globalThis.attemptAnswered = new Set();
