@@ -3,6 +3,7 @@
 _syntax_check.js
 _check_script.js
 node_modules/
+acl-recovery/
 
 # 编辑器/系统
 .vscode/
