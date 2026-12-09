@@ -33,6 +33,8 @@ globalThis.practiceMode = 'wrong';
 globalThis.revealedSet = new Set();
 globalThis.attemptAnswered = new Set();
 globalThis.draftMap = {};
+globalThis.multiDraft = {};
+globalThis.optionOrderCache = {};
 globalThis.autoNextTimer = null;
 globalThis.settings = { autoNext: false };
 globalThis.examState = null;
@@ -52,6 +54,9 @@ const code = `
 ${grab('escapeHtml')}
 ${grab('getQuestionSource')}
 ${grab('inExamSession')}
+${grab('isMulti')}
+${grab('needShuffleOptions')}
+${grab('getOptionOrder')}
 ${grab('getAllWrongQuestions')}
 ${grab('getAllStarredQuestions')}
 ${grab('startNewAttempt')}

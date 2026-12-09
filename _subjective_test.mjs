@@ -41,6 +41,8 @@ globalThis.practiceMode = 'sequential';
 globalThis.revealedSet = new Set();
 globalThis.attemptAnswered = new Set();
 globalThis.draftMap = {};
+globalThis.multiDraft = {};
+globalThis.optionOrderCache = {};
 globalThis.currentIndex = 0;
 globalThis.currentBank = null;
 globalThis.settings = { autoNext: false };
@@ -63,6 +65,9 @@ const code = `
 ${grab('escapeHtml')}
 ${grab('getQuestionSource')}
 ${grab('inExamSession')}
+${grab('isMulti')}
+${grab('needShuffleOptions')}
+${grab('getOptionOrder')}
 ${grab('renderQuestion')}
 ${grab('selectAnswer')}
 ${grab('saveDraft')}

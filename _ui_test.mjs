@@ -358,6 +358,51 @@ if (parsed) {
 }
 await evalJs("closeModal('uploadModal')");
 
+// ===== 14c. 手动加题（多选）→ 作答 → 编辑改答案 → 重新判分 =====
+await evalJs("openEditModal()");
+await evalJs("document.getElementById('editType').value = 'multi'; onEditTypeChange()");
+await evalJs("document.getElementById('editSection').value = String(allSections.findIndex(s => s.title === '一、单选题'))");
+await evalJs("document.getElementById('editQuestion').value = '【测试】下列哪些是偶数？'");
+await evalJs("document.getElementById('editOptions').value = ['1','2','3','4'].join(String.fromCharCode(10))");
+await evalJs("document.getElementById('editAnswer').value = 'BD'");
+await evalJs("document.getElementById('editExplanation').value = '2 和 4 是偶数'");
+await evalJs("saveQuestionEdit()");
+await sleep(300);
+check('加题：手动添加多选题成功', (await evalJs("allSections.flatMap(s => s.questions).length")) === 11);
+check('加题：多选答案识别为下标数组', (await evalJs("JSON.stringify(currentQuestions.find(q => q.question.includes('偶数')).answer)")) === '[1,3]');
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.question.includes('偶数')); renderQuestion()");
+await sleep(200);
+check('多选：显示勾选与提交按钮', await evalJs("!!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('提交答案'))") === true);
+await evalJs("toggleMulti(currentIndex, 1); toggleMulti(currentIndex, 3)");
+await evalJs("submitMulti(currentIndex)");
+await sleep(200);
+check('多选：全对判正确', ((await bodyText()) || '').includes('回答正确'));
+await evalJs("openEditModal(currentQuestions[currentIndex].id)");
+await evalJs("document.getElementById('editAnswer').value = 'B'");
+await evalJs("saveQuestionEdit()");
+await sleep(300);
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.question.includes('偶数')); renderQuestion()");
+check('编辑：保存后旧作答作废（干净卷面）', (await evalJs('document.querySelectorAll(".explanation-box.show").length')) === 0);
+await evalJs("toggleMulti(currentIndex, 1); toggleMulti(currentIndex, 3)");
+await evalJs("submitMulti(currentIndex)");
+check('编辑：按新答案判分（BD 判错）', ((await bodyText()) || '').includes('回答错误'));
+await shot('19-multi-edit.png');
+
+// ===== 14d. 答题卡 + 考试选项打乱 =====
+await evalJs("settings.shuffleExam = true");
+await evalJs("document.querySelector('[data-mode=\"exam\"]').click()");
+await sleep(400);
+check('答题卡：考试中显示答题卡', await evalJs("!!document.querySelector('.exam-card')") === true);
+await evalJs("jumpToQuestion(3)");
+check('答题卡：点击题号跳转', (await evalJs("currentIndex")) === 3);
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.options.length === 4); renderQuestion()");
+const ord = JSON.parse(await evalJs("JSON.stringify(getOptionOrder(currentQuestions[currentIndex]))"));
+check('打乱：考试选项为全排列且顺序稳定', ord.length === 4 && new Set(ord).size === 4 && JSON.stringify(ord) === await evalJs("JSON.stringify(getOptionOrder(currentQuestions[currentIndex]))"));
+await evalJs("document.querySelector('[onclick=\"submitExam()\"]').click()");
+await sleep(300);
+check('考试：交卷退出答题卡', await evalJs("!!document.querySelector('.exam-score')") === true);
+await evalJs("settings.shuffleExam = false");
+
 // ===== 15. 主题 / 侧栏 / 移动端 =====
 await evalJs('toggleTheme()');
 await sleep(200);

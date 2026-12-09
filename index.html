@@ -419,6 +419,28 @@ body {
 .opt-mark.ok { color: var(--success); }
 .opt-mark.no { color: var(--danger); }
 
+/* 多选与答题卡 */
+.option-item.multi .option-letter { border-radius: 8px; }
+.exam-card { margin-top: 18px; padding: 12px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.exam-card-title { font-size: 13px; color: var(--text-secondary); margin-bottom: 8px; }
+.exam-card-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.exam-card-item {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  background: var(--card-bg);
+  transition: all var(--transition);
+}
+.exam-card-item:hover { border-color: var(--primary); color: var(--primary); }
+.exam-card-item.done { background: rgba(74,144,217,0.15); border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.exam-card-item.current { outline: 2px solid var(--primary); }
+
 /* 考试成绩单 */
 .history-row {
   display: flex;
@@ -844,6 +866,7 @@ body {
       <select class="bank-select" id="bankSelect" onchange="switchBank(this.value)"></select>
       <div class="bank-actions">
         <button class="btn small" onclick="openUploadModal()">➕ 新题库</button>
+      <button class="btn small" onclick="openEditModal()">➕ 加题</button>
         <button class="btn small" onclick="renameBank()">✏️ 改名</button>
         <button class="btn small" onclick="exportBank()">⬇️ 导出</button>
         <button class="btn small danger" onclick="deleteBank()">🗑 删除</button>
@@ -1001,6 +1024,18 @@ body {
       </label>
     </div>
 
+    <div class="form-row">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px">
+        <input type="checkbox" id="shufflePracticeInput" style="width:auto"> 🔀 练习时打乱选项顺序（防背选项位置）
+      </label>
+    </div>
+
+    <div class="form-row">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px">
+        <input type="checkbox" id="shuffleExamInput" style="width:auto"> 🔀 考试时打乱选项顺序
+      </label>
+    </div>
+
     <div class="form-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:6px">
       <label style="font-size:14px;color:var(--text)">☁️ 进度同步（换设备继续刷题）</label>
       <div class="form-hint" style="margin-bottom:4px">进度用同步码加密后存到云端（服务器也看不到明文），配置后自动同步；换设备输入同一串码即可恢复。</div>
@@ -1044,6 +1079,8 @@ const DEFAULT_SETTINGS = {
   apiKey: 'tp-REDACTED-REPLACE-WITH-YOUR-OWN-KEY',
   model: 'mimo-v2.6-flash',
   autoNext: true,   // 驾考宝典式：答对自动进入下一题（可在设置中关闭；考试中不生效）
+  shufflePractice: false,   // 练习时打乱选项顺序
+  shuffleExam: false,       // 考试时打乱选项顺序
   supabaseUrl: 'https://flvododpgebzmbrwrqwx.supabase.co', // 进度同步云端（部署者配置一次，全班共用）
   supabaseAnonKey: 'sb_publishable_hJ0j76MC_vIjq1qJs6kG5w_ZIHK0PXe'
 };
@@ -1109,11 +1146,15 @@ let parsing = false;
 const revealedSet = new Set();   // 本次会话中已查看参考答案的主观题（仅内存，不持久化）
 const attemptAnswered = new Set();   // 本次练习中已作答的题：只展示本次反馈，重新进入练习一律干净卷面
 const draftMap = {};                 // 主观题草稿（本次练习的内存态）
+const multiDraft = {};               // 多选题勾选草稿（本次练习的内存态）
+const optionOrderCache = {};         // 选项打乱顺序缓存（每题一份，随新练习清空）
 function startNewAttempt() {
   // 新的一次练习：不展示任何历史作答（进度仍保存在 appState，仅不主动带出）
   attemptAnswered.clear();
   revealedSet.clear();
   for (const k of Object.keys(draftMap)) delete draftMap[k];
+  for (const k of Object.keys(multiDraft)) delete multiDraft[k];
+  for (const k of Object.keys(optionOrderCache)) delete optionOrderCache[k];
 }
 
 // ============================================================
@@ -1150,14 +1191,15 @@ const PARSE_SYSTEM_PROMPT = `你是题目解析引擎。把用户提供的题库
 }
 
 规则：
-1. answer 是正确选项的下标：0=A, 1=B, 2=C, 3=D；无法判断答案时填 -1。
+1. answer 是正确选项的下标：0=A, 1=B, 2=C, 3=D；无法判断答案时填 -1；多选题填正确下标的数组（如 [0, 2]）。
 2. options 是纯文本数组，不要带 "A." "B." 等字母前缀。
 3. 判断题 options 填 ["正确","错误"]（或 ["对","错"] 对应原文），answer 为 0 或 1。
 4. 填空题、简答题、论述题、计算题等没有选项的主观题：options 填空数组 []，answer 填 -1，把答案或参考答案写进 explanation，尽量分点、完整。
 5. 题干中保留原文语言，不要翻译。
 6. 若文本中含 "答案：X" / "Answer: X" / "【答案】X" 等，以它为准填 answer。
 7. 按试卷上的分组（如 Passage 1、Unit 3、一、单选题）划分 sections，title 用原文分组名；没有分组就放在 title 为 "题目" 的一个 section 里。
-8. 必须输出合法 JSON，字段名严格使用 question / options / answer / explanation / sections / title。`;
+8. 多选题（题干含【多选】/（多选）或分组名含“多选”）：answer 填正确选项下标的数组（如 [0, 2]），不要只给一个下标。
+9. 必须输出合法 JSON，字段名严格使用 question / options / answer / explanation / sections / title。`;
 
 async function callLLM(userContent, signal) {
   const base = settings.apiBase.replace(/\/+$/, '');
@@ -1234,6 +1276,11 @@ function chunkText(text, maxLen = 3500) {
 }
 
 function normalizeAnswer(a, optCount) {
+  // 多选：正确下标数组（去重、排序、剔除非法项）
+  if (Array.isArray(a)) {
+    const idxs = [...new Set(a.map(x => normalizeAnswer(x, optCount)).filter(x => x >= 0))].sort((p, q) => p - q);
+    return idxs.length ? idxs : -1;
+  }
   let val = -1;
   if (typeof a === 'number' && Number.isFinite(a)) {
     val = Math.trunc(a);
@@ -1249,6 +1296,56 @@ function normalizeAnswer(a, optCount) {
     return -1;
   }
   return val;
+}
+
+function isMulti(q) {
+  return Array.isArray(q.answer);
+}
+
+// 统一判定：单选比下标，多选比集合
+function judgeAnswer(q, userAnswer) {
+  if (Array.isArray(q.answer)) {
+    if (!Array.isArray(userAnswer)) return false;
+    const a = [...q.answer].sort((x, y) => x - y).join(',');
+    const b = [...new Set(userAnswer)].sort((x, y) => x - y).join(',');
+    return a !== '' && a === b;
+  }
+  return q.answer >= 0 && userAnswer === q.answer;
+}
+
+// 答案显示：下标 → 字母
+function answerToLetters(val) {
+  if (Array.isArray(val)) return val.map(i => String.fromCharCode(65 + i)).join('、');
+  if (typeof val === 'number' && val >= 0) return String.fromCharCode(65 + val);
+  return '—';
+}
+
+// 解析答案文本（字母 / 判断词 / 自由文本）；本地解析与手动编辑共用
+function parseAnswerText(ansText, options) {
+  const t = String(ansText || '').trim();
+  if (!t) return { answer: -1, options, note: '' };
+  const judgeYes = /^(?:正确|对|是|√|✓|T|True|YES|Y)$/i;
+  const judgeNo = /^(?:错误|错|否|×|✗|F|False|NO|N)$/i;
+  if (options.length === 0) {
+    if (judgeYes.test(t)) return { answer: 0, options: ['正确', '错误'], note: '' };
+    if (judgeNo.test(t)) return { answer: 1, options: ['正确', '错误'], note: '' };
+    return { answer: -1, options, note: t };
+  }
+  const isJudge = options.length === 2 && options[0] === '正确' && options[1] === '错误';
+  if (isJudge) {
+    if (judgeYes.test(t)) return { answer: 0, options, note: '' };
+    if (judgeNo.test(t)) return { answer: 1, options, note: '' };
+  }
+  if (/^[A-Ha-h](?:[\s,，、/及和与]*[A-Ha-h])*$/.test(t)) {
+    const idxs = [...new Set(t.match(/[A-Ha-h]/g).map(c => c.toUpperCase().charCodeAt(0) - 65))].filter(i => i < options.length).sort((x, y) => x - y);
+    if (idxs.length) return { answer: idxs.length > 1 ? idxs : idxs[0], options, note: '' };
+  }
+  const m = t.match(/^\s*(?:选项)?([A-Ha-h])(?:\s|$|[,，.．;；])/);
+  if (m) {
+    const idx = m[1].toUpperCase().charCodeAt(0) - 65;
+    if (idx >= 0 && idx < options.length) return { answer: idx, options, note: '' };
+  }
+  return { answer: -1, options, note: t };
 }
 
 function normalizeSections(parsed) {
@@ -1356,25 +1453,15 @@ function localParse(text) {
   function saveQuestion() {
     if (!q) return;
     const stem = q.stemLines.join('\n').trim();
-    let options = q.options.map(o => o.trim()).filter(o => o.length > 0);
-    let answer = -1;
-    const ansText = q.answerText.trim();
-
-    if (options.length === 0 && judgeYes.test(ansText)) { options = ['正确', '错误']; answer = 0; }
-    else if (options.length === 0 && judgeNo.test(ansText)) { options = ['正确', '错误']; answer = 1; }
-    else if (options.length > 0) {
-      const m = ansText.match(/^\s*(?:选项)?([A-Ha-h])(?:\s|$|[,，.．;；])/);
-      const letters = ansText.match(/[A-Ha-h]/g);
-      if (m && (!letters || letters.length <= 1)) {
-        const idx = m[1].toUpperCase().charCodeAt(0) - 65;
-        if (idx >= 0 && idx < options.length) answer = idx;
-      }
-    }
+    const rawOptions = q.options.map(o => o.trim()).filter(o => o.length > 0);
+    const parsedAns = parseAnswerText(q.answerText.trim(), rawOptions);
+    const options = parsedAns.options;
+    const answer = parsedAns.answer;
 
     // 无标准答案的题：把答案文本并入解析（主观题参考答案）
     const expLines = q.expLines.slice();
-    if (answer < 0 && ansText && !judgeYes.test(ansText) && !judgeNo.test(ansText)) {
-      expLines.unshift('答案：' + ansText);
+    if (answer < 0 && parsedAns.note) {
+      expLines.unshift('答案：' + parsedAns.note);
     }
 
     if (stem || options.length > 0) {
@@ -1708,8 +1795,11 @@ function renderPreview(failed) {
   for (const sec of pendingSections) {
     html += `<div class="preview-sec-title">${escapeHtml(sec.title)} · ${sec.questions.length}题</div>`;
     for (const q of sec.questions.slice(0, 5)) {
-      const ansText = q.answer >= 0 && q.options.length
-        ? String.fromCharCode(65 + q.answer) + '. ' + escapeHtml(q.options[q.answer] || '')
+      const hasAns = isMulti(q) ? q.answer.length > 0 : (q.answer >= 0 && q.options.length > 0);
+      const ansText = hasAns
+        ? (isMulti(q)
+            ? answerToLetters(q.answer) + '. ' + escapeHtml(q.answer.map(i => q.options[i]).join(' / '))
+            : String.fromCharCode(65 + q.answer) + '. ' + escapeHtml(q.options[q.answer] || ''))
         : '（无标准答案）';
       html += `<div class="preview-q">${escapeHtml(q.question.slice(0, 120))}${q.question.length > 120 ? '…' : ''}<br><span class="pq-ans">答案: ${ansText}</span></div>`;
     }
@@ -2006,6 +2096,8 @@ function openSettingsModal() {
   document.getElementById('apiKeyInput').value = settings.apiKey;
   document.getElementById('modelInput').value = settings.model;
   document.getElementById('autoNextInput').checked = settings.autoNext !== false;
+  document.getElementById('shufflePracticeInput').checked = !!settings.shufflePractice;
+  document.getElementById('shuffleExamInput').checked = !!settings.shuffleExam;
   document.getElementById('syncCodeInput').value = formatSyncCode(syncCfg.code || '');
   refreshSyncStatus();
   openModal('settingsModal');
@@ -2016,6 +2108,8 @@ function saveSettings() {
   settings.apiKey = document.getElementById('apiKeyInput').value.trim();
   settings.model = document.getElementById('modelInput').value.trim() || DEFAULT_SETTINGS.model;
   settings.autoNext = document.getElementById('autoNextInput').checked;
+  settings.shufflePractice = document.getElementById('shufflePracticeInput').checked;
+  settings.shuffleExam = document.getElementById('shuffleExamInput').checked;
   saveJSON(SETTINGS_KEY, settings);
 
   // 同步码：输入框有内容则更新（空则保留原值，清除要用「清除同步码」按钮）
@@ -2668,13 +2762,19 @@ function renderQuestion() {
   const q = currentQuestions[currentIndex];
   const inExam = inExamSession();
   const inAttempt = attemptAnswered.has(q.id);   // 本次练习作答过才展示反馈；重新打开题目一律干净卷面
+  const multi = isMulti(q);
   const userAnswer = inExam ? examState.answers[q.id] : (inAttempt ? appState.answers[q.id] : undefined);
-  const isAnswered = userAnswer !== undefined;
+  const isAnswered = multi ? (Array.isArray(userAnswer) && userAnswer.length > 0) : userAnswer !== undefined;
   const isCorrect = (inExam || !inAttempt) ? undefined : appState.correct[q.id];
   const total = currentQuestions.length;
-  const hasAnswer = q.answer >= 0 && q.answer < q.options.length;
+  const hasAnswer = multi ? (Array.isArray(q.answer) && q.answer.length > 0) : (q.answer >= 0 && q.answer < q.options.length);
   const isSubjective = q.options.length === 0;   // 无选项题：填空 / 简答 / 论述等大题
   const revealed = !inExam && revealedSet.has(q.id);
+  const optOrder = isSubjective ? [] : getOptionOrder(q);   // 选项打乱后的显示顺序（真实下标数组）
+  const letterOf = (real) => String.fromCharCode(65 + Math.max(0, optOrder.indexOf(real)));
+  const draftSel = multi
+    ? (inExam ? (examState.answers[q.id] || []) : (inAttempt ? (userAnswer || []) : (multiDraft[q.id] || [])))
+    : [];
 
   // 主观题：草稿作答 + 自评 + 参考答案；客观题：点选项作答（原逻辑）；考试中一律不显示对错与答案
   const bodyHtml = isSubjective ? (inExam ? `
@@ -2700,33 +2800,44 @@ function renderQuestion() {
     ` : ''}
   `) : `
     <div class="options-list">
-      ${q.options.map((opt, i) => {
-        let cls = 'option-item';
+      ${optOrder.map((real, disp) => {
+        const opt = q.options[real];
+        const chosen = multi ? draftSel.includes(real) : userAnswer === real;
+        const isRightOne = hasAnswer && (multi ? q.answer.includes(real) : real === q.answer);
+        let cls = 'option-item' + (multi ? ' multi' : '');
         if (isAnswered && !inExam) {
-          if (hasAnswer && i === q.answer) {
+          if (isRightOne) {
             cls += ' correct';
-          } else if (i === userAnswer && !isCorrect) {
+          } else if (chosen && !isCorrect) {
             cls += ' wrong';
           }
         }
-        if (userAnswer === i) cls += ' selected';
+        if (chosen) cls += ' selected';
         const mark = (isAnswered && !inExam && hasAnswer)
-          ? (i === q.answer ? '<span class="opt-mark ok">✓</span>' : (i === userAnswer ? '<span class="opt-mark no">✗</span>' : ''))
+          ? (isRightOne ? '<span class="opt-mark ok">✓</span>' : (chosen ? '<span class="opt-mark no">✗</span>' : ''))
           : '';
         return `
-          <div class="${cls}" onclick="selectAnswer(${currentIndex}, ${i})">
-            <span class="option-letter">${String.fromCharCode(65+i)}</span>
+          <div class="${cls}" onclick="${multi ? `toggleMulti(${currentIndex}, ${real})` : `selectAnswer(${currentIndex}, ${real})`}">
+            <span class="option-letter">${String.fromCharCode(65 + disp)}</span>
             <span style="white-space:pre-wrap">${escapeHtml(opt)}</span>
             ${mark}
           </div>`;
       }).join('')}
     </div>
 
+    ${multi ? `
+      <div class="self-grade">
+        ${!inExam && !isAnswered ? `<button class="btn primary" onclick="submitMulti(${currentIndex})">✅ 提交答案</button>` : ''}
+        ${!inExam && isAnswered ? `<button class="btn" onclick="retryQuestion(${currentIndex})">🔄 重新作答</button>` : ''}
+        ${!inExam && !isAnswered ? `<span class="self-grade-status">多选题：勾选所有正确选项后点提交</span>` : ''}
+      </div>
+    ` : ''}
+
     ${!inExam && isAnswered && hasAnswer ? `
       <div class="explanation-box show">
         ${isCorrect ? '✅ 回答正确！' : '❌ 回答错误。'}
         ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
-        <br>📌 正确答案：${String.fromCharCode(65 + q.answer)}. ${escapeHtml(q.options[q.answer] || '')}
+        <br>📌 正确答案：${(multi ? q.answer : [q.answer]).map(i => letterOf(i) + '. ' + escapeHtml(q.options[i] || '')).join('；')}
       </div>
     ` : ''}
 
@@ -2746,10 +2857,12 @@ function renderQuestion() {
         <button class="btn small" onclick="toggleStar('${q.id}', event)" style="font-size:18px;padding:2px 6px">
           ${appState.starred[q.id] ? '⭐' : '☆'}
         </button>
+        ${inExam ? '' : `<button class="btn small" onclick="openEditModal('${q.id}')" title="编辑本题">✏️</button>`}
       </div>
     </div>
     <div class="question-text">${escapeHtml(q.question)}</div>
     ${bodyHtml}
+    ${inExam ? renderExamCard() : ''}
 
     <div class="question-nav">
       <button class="btn" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''}>⬅ 上一题</button>
@@ -2786,6 +2899,7 @@ function getQuestionSource(q) {
 function selectAnswer(qIndex, optionIndex) {
   if (qIndex < 0 || qIndex >= currentQuestions.length) return;
   const q = currentQuestions[qIndex];
+  if (isMulti(q)) return;   // 多选题走 toggleMulti + submitMulti
   if (optionIndex < 0 || optionIndex >= q.options.length) return;
 
   if (inExamSession()) {
@@ -2895,6 +3009,94 @@ function selfGrade(qid, known) {
   renderQuestion();
 }
 
+// ===== 选项打乱 / 多选作答 / 答题卡 =====
+function needShuffleOptions() {
+  return inExamSession() ? !!settings.shuffleExam : !!settings.shufflePractice;
+}
+
+function getOptionOrder(q) {
+  if (!needShuffleOptions() || q.options.length < 2) return q.options.map((_, i) => i);
+  const key = (inExamSession() ? 'e' : 'p') + q.id;
+  if (!optionOrderCache[key]) {
+    const arr = q.options.map((_, i) => i);
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = arr[i]; arr[i] = arr[j]; arr[j] = t;
+    }
+    optionOrderCache[key] = arr;
+  }
+  return optionOrderCache[key];
+}
+
+function toggleMulti(qIndex, realIdx) {
+  if (qIndex < 0 || qIndex >= currentQuestions.length) return;
+  const q = currentQuestions[qIndex];
+  if (!isMulti(q)) return;
+  if (inExamSession()) {
+    const cur = examState.answers[q.id] || [];
+    examState.answers[q.id] = cur.includes(realIdx) ? cur.filter(i => i !== realIdx) : [...cur, realIdx].sort((a, b) => a - b);
+  } else {
+    if (attemptAnswered.has(q.id)) return;   // 已判分请用「重新作答」
+    const cur = multiDraft[q.id] || [];
+    multiDraft[q.id] = cur.includes(realIdx) ? cur.filter(i => i !== realIdx) : [...cur, realIdx].sort((a, b) => a - b);
+  }
+  renderQuestion();
+}
+
+function submitMulti(qIndex) {
+  if (qIndex < 0 || qIndex >= currentQuestions.length) return;
+  const q = currentQuestions[qIndex];
+  if (!isMulti(q) || inExamSession()) return;
+  const sel = multiDraft[q.id] || [];
+  if (!sel.length) { toast('请先勾选选项'); return; }
+  attemptAnswered.add(q.id);
+  appState.answers[q.id] = [...sel];
+  appState.correct[q.id] = judgeAnswer(q, sel);
+  persist();
+  updateStats();
+  renderSidebar();
+  renderQuestion();
+  if (settings.autoNext !== false && appState.correct[q.id]) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = setTimeout(() => { if (!inExamSession()) nextQuestion(); }, 800);
+  }
+}
+
+function retryQuestion(qIndex) {
+  if (qIndex < 0 || qIndex >= currentQuestions.length) return;
+  const q = currentQuestions[qIndex];
+  attemptAnswered.delete(q.id);
+  delete multiDraft[q.id];
+  if (!inExamSession()) {
+    delete appState.answers[q.id];
+    delete appState.correct[q.id];
+    persist();
+    updateStats();
+    renderSidebar();
+  }
+  renderQuestion();
+}
+
+function jumpToQuestion(i) {
+  if (i < 0 || i >= currentQuestions.length) return;
+  currentIndex = i;
+  renderQuestion();
+}
+
+function renderExamCard() {
+  return `
+    <div class="exam-card">
+      <div class="exam-card-title">📋 答题卡（点击题号跳转）</div>
+      <div class="exam-card-grid">
+        ${currentQuestions.map((qq, i) => {
+          const ans = examState.answers[qq.id];
+          const done = Array.isArray(ans) ? ans.length > 0 : ans !== undefined;
+          return `<span class="exam-card-item${done ? ' done' : ''}${i === currentIndex ? ' current' : ''}" onclick="jumpToQuestion(${i})">${i + 1}</span>`;
+        }).join('')}
+      </div>
+    </div>`;
+}
+
 // ===== EXAM MODE =====
 function inExamSession() {
   return practiceMode === 'exam' && !!examState && !examState.submitted;
@@ -2942,27 +3144,28 @@ function submitExam() {
   const rows = [];
   currentQuestions.forEach((q, i) => {
     const ua = examState.answers[q.id];
-    if (ua !== undefined) answered++;
+    const hasUa = Array.isArray(ua) ? ua.length > 0 : ua !== undefined;
+    if (hasUa) answered++;
     if (q.options.length === 0) {
       subjective++;
       rows.push(`<div class="review-row"><span class="review-no">第${i + 1}题</span><span class="review-tag">✍️ 主观题·不计分</span><span class="review-q">${escapeHtml(q.question)}</span></div>`);
       return;
     }
-    const hasAns = q.answer >= 0 && q.answer < q.options.length;
+    const hasAns = isMulti(q) ? q.answer.length > 0 : (q.answer >= 0 && q.answer < q.options.length);
     if (!hasAns) {
       noKnown++;
       rows.push(`<div class="review-row"><span class="review-no">第${i + 1}题</span><span class="review-tag">⚠️ 无标准答案·不计分</span><span class="review-q">${escapeHtml(q.question)}</span></div>`);
       return;
     }
     scored++;
-    const ok = ua === q.answer;
+    const ok = judgeAnswer(q, ua);
     if (ok) correct++;
-    else if (ua !== undefined) wrong++;
-    if (ua !== undefined) {
+    else if (hasUa) wrong++;
+    if (hasUa) {
       appState.answers[q.id] = ua;
       appState.correct[q.id] = ok;
     }
-    rows.push(`<div class="review-row ${ok ? 'ok' : 'bad'}"><span class="review-no">第${i + 1}题</span><span class="review-tag">${ok ? '✅' : ua === undefined ? '⬜ 未作答' : '❌'}</span><span class="review-q">${escapeHtml(q.question)}</span><span class="review-ans">你的答案：${ua === undefined ? '—' : String.fromCharCode(65 + ua)} · 正确答案：${String.fromCharCode(65 + q.answer)}</span></div>`);
+    rows.push(`<div class="review-row ${ok ? 'ok' : 'bad'}"><span class="review-no">第${i + 1}题</span><span class="review-tag">${ok ? '✅' : hasUa ? '❌' : '⬜ 未作答'}</span><span class="review-q">${escapeHtml(q.question)}</span><span class="review-ans">你的答案：${hasUa ? answerToLetters(ua) : '—'} · 正确答案：${answerToLetters(q.answer)}</span></div>`);
   });
   const score = scored > 0 ? Math.round(correct / scored * 100) : 0;
 
@@ -3001,6 +3204,142 @@ function submitExam() {
         ${rows.join('')}
       </div>
     </div>`;
+}
+
+// ===== 题目编辑 / 手动加题 =====
+let editingQuestionId = null;
+
+function findQuestion(qid) {
+  for (const s of allSections) {
+    const q = s.questions.find(x => x.id === qid);
+    if (q) return q;
+  }
+  return null;
+}
+
+function openEditModal(qid) {
+  if (!allSections.length) { toast('请先创建或导入题库'); return; }
+  editingQuestionId = qid || null;
+  const sel = document.getElementById('editSection');
+  sel.innerHTML = allSections.map((s, i) => '<option value="' + i + '">' + escapeHtml(s.title) + '</option>').join('') + '<option value="-1">➕ 新分组…</option>';
+  const q = qid ? findQuestion(qid) : null;
+  document.getElementById('editModalTitle').innerHTML = (q ? '✏️ 编辑题目' : '➕ 手动加题') +
+    ' <button class="modal-close" onclick="closeModal(\'editModal\')">✕</button>';
+  const judgePair = (q) => q.options.length === 2 && q.options[0] === '正确' && q.options[1] === '错误';
+  if (q) {
+    const secIdx = allSections.findIndex(s => s.questions.includes(q));
+    sel.value = String(secIdx >= 0 ? secIdx : 0);
+    document.getElementById('editQuestion').value = q.question;
+    document.getElementById('editOptions').value = q.options.join('\n');
+    document.getElementById('editAnswer').value = isMulti(q)
+      ? answerToLetters(q.answer)
+      : judgePair(q) ? (q.answer === 0 ? '对' : q.answer === 1 ? '错' : '')
+      : q.answer >= 0 ? String.fromCharCode(65 + q.answer)
+      : (q.explanation || '');
+    document.getElementById('editExplanation').value = (isMulti(q) || (!judgePair(q) && q.answer >= 0)) ? q.explanation : '';
+    document.getElementById('editType').value = isMulti(q) ? 'multi'
+      : q.options.length === 0 ? 'subject'
+      : judgePair(q) ? 'judge' : 'single';
+  } else {
+    const curIdx = allSections.findIndex(s => s.title === currentMode);
+    sel.value = String(curIdx >= 0 ? curIdx : 0);
+    document.getElementById('editQuestion').value = '';
+    document.getElementById('editOptions').value = '';
+    document.getElementById('editAnswer').value = '';
+    document.getElementById('editExplanation').value = '';
+    document.getElementById('editType').value = 'single';
+  }
+  onEditTypeChange();
+  openModal('editModal');
+}
+
+function onEditTypeChange() {
+  const t = document.getElementById('editType').value;
+  const optRow = document.getElementById('editOptionsRow');
+  const optBox = document.getElementById('editOptions');
+  optRow.style.display = (t === 'subject') ? 'none' : '';
+  if (t === 'judge') {
+    optBox.value = '正确\n错误';
+    optBox.disabled = true;
+  } else {
+    optBox.disabled = false;
+    if (optBox.value === '正确\n错误') optBox.value = '';
+  }
+}
+
+function saveQuestionEdit() {
+  const type = document.getElementById('editType').value;
+  const stem = document.getElementById('editQuestion').value.trim();
+  if (!stem) { toast('题干不能为空'); return; }
+  let options = type === 'subject' ? []
+    : document.getElementById('editOptions').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  if (type === 'judge') options = ['正确', '错误'];
+  if ((type === 'single' || type === 'multi') && options.length < 2) { toast('选择题至少需要两个选项'); return; }
+  const ansText = document.getElementById('editAnswer').value.trim();
+  const expText = document.getElementById('editExplanation').value.trim();
+
+  let answer;
+  let explanation = expText;
+  if (type === 'subject') {
+    answer = -1;
+    if (ansText) explanation = '答案：' + ansText + (expText ? '\n' + expText : '');
+    if (!ansText && !expText) { toast('请填写参考答案或解析'); return; }
+  } else {
+    const parsed = parseAnswerText(ansText, options);
+    if (type === 'multi') {
+      answer = Array.isArray(parsed.answer) ? parsed.answer : (typeof parsed.answer === 'number' && parsed.answer >= 0 ? [parsed.answer] : null);
+      if (!answer) { toast('多选题答案请填正确选项字母（如 AC）'); return; }
+    } else if (type === 'judge') {
+      if (parsed.answer < 0 || Array.isArray(parsed.answer)) { toast('判断题答案请填 对 / 错'); return; }
+      answer = parsed.answer;
+    } else {
+      answer = Array.isArray(parsed.answer) ? parsed.answer[0] : parsed.answer;
+    }
+    if (parsed.note) explanation = explanation ? '答案：' + parsed.note + '\n' + explanation : '答案：' + parsed.note;
+  }
+
+  // 分组定位（支持新建分组）
+  let secIdx = parseInt(document.getElementById('editSection').value, 10);
+  if (secIdx === -1 || isNaN(secIdx)) {
+    const title = prompt('新分组名称：', '新增分组');
+    if (!title || !title.trim()) return;
+    allSections.push({ title: title.trim(), type: 'custom', questions: [] });
+    secIdx = allSections.length - 1;
+  }
+  const sec = allSections[secIdx];
+
+  if (editingQuestionId) {
+    const q = findQuestion(editingQuestionId);
+    if (!q) { toast('题目不存在'); return; }
+    for (const s of allSections) {
+      const idx = s.questions.indexOf(q);
+      if (idx >= 0 && s !== sec) s.questions.splice(idx, 1);
+    }
+    if (!sec.questions.includes(q)) sec.questions.push(q);
+    q.question = stem;
+    q.options = options;
+    q.answer = answer;
+    q.explanation = explanation;
+    // 选项/答案可能已变，旧作答记录作废
+    delete appState.answers[q.id];
+    delete appState.correct[q.id];
+    attemptAnswered.delete(q.id);
+    delete multiDraft[q.id];
+    toast('题目已保存');
+  } else {
+    sec.questions.push({
+      id: (currentBank ? currentBank.id : 'bank') + '_q' + Date.now().toString(36),
+      question: stem,
+      options,
+      answer,
+      explanation
+    });
+    toast('已添加 1 题');
+  }
+  persistBanks();
+  persist();
+  closeModal('editModal');
+  selectMode(currentMode === 'exam' || currentMode === 'wrong' || currentMode === 'starred' ? 'all' : currentMode);
 }
 
 // ===== 考试成绩单 =====
@@ -3200,6 +3539,48 @@ applyTheme();
 loadQuestions();
 initSync();
 </script>
+<!-- 题目编辑 / 手动加题 -->
+<div class="modal-overlay" id="editModal">
+  <div class="modal" style="max-width:640px">
+    <h2 id="editModalTitle">✏️ 编辑题目
+      <button class="modal-close" onclick="closeModal('editModal')">✕</button>
+    </h2>
+    <div class="form-row">
+      <label>所属分组</label>
+      <select id="editSection"></select>
+    </div>
+    <div class="form-row">
+      <label>题型</label>
+      <select id="editType" onchange="onEditTypeChange()">
+        <option value="single">单选题</option>
+        <option value="multi">多选题</option>
+        <option value="judge">判断题</option>
+        <option value="subject">填空 / 简答 / 论述（主观题）</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>题干（不含题号）</label>
+      <textarea id="editQuestion" rows="3" placeholder="题干内容"></textarea>
+    </div>
+    <div class="form-row" id="editOptionsRow">
+      <label>选项（每行一个，不带 A. B. 前缀）</label>
+      <textarea id="editOptions" rows="5" placeholder="选项一&#10;选项二&#10;选项三"></textarea>
+    </div>
+    <div class="form-row">
+      <label>答案（选择题填字母如 A 或 AC；判断题填 对/错；主观题写参考答案）</label>
+      <textarea id="editAnswer" rows="3" placeholder="A　/　AC　/　对　/　参考答案文字"></textarea>
+    </div>
+    <div class="form-row">
+      <label>解析（可选）</label>
+      <textarea id="editExplanation" rows="3"></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal('editModal')">取消</button>
+      <button class="btn primary" onclick="saveQuestionEdit()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
 <!-- 考试成绩单 -->
 <div class="modal-overlay" id="historyModal">
   <div class="modal" style="max-width:560px">

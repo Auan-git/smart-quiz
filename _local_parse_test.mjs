@@ -14,6 +14,7 @@ const code = `
 ${grab('normalizeAnswer')}
 ${grab('normalizeSections')}
 ${grab('localParse')}
+${grab('parseAnswerText')}
 globalThis.__api = { localParse, normalizeSections };
 `;
 eval(code);
@@ -60,7 +61,7 @@ check('填空题：答案并入参考答案', subj[0].questions[0].explanation.i
 
 // 5. 多选答案不误判为单选
 const multi = parse('4. 下列哪些正确？\nA. 甲\nB. 乙\nC. 丙\n答案：AB');
-check('多选题：不误判单选答案（放参考答案）', multi[0].questions[0].answer === -1 && multi[0].questions[0].explanation.includes('答案：AB'));
+check('多选题：识别为多选下标数组', JSON.stringify(multi[0].questions[0].answer) === '[0,1]', JSON.stringify(multi[0].questions[0].answer));
 
 // 6. 分组标题
 const secs = parse('一、单选题\n1. 题一？\nA. 甲\nB. 乙\n答案：A\n二、判断题\n1、题二。\n答案：对');
