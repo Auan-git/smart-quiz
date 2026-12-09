@@ -9,6 +9,8 @@ acl-recovery/
 _ui_profile*/
 _ui_probe*/
 _ui_shots/
+_ui_shots_profile/
+*_profile/
 
 # 编辑器/系统
 .vscode/
