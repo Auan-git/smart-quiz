@@ -68,6 +68,7 @@ ${grab('selfGrade')}
 ${grab('revealAnswer')}
 ${grab('saveDraft')}
 ${grab('restoreDraft')}
+${grab('setView')}
 ${grab('selectMode')}
 globalThis.__api = { renderQuestion, selectAnswer, selfGrade, revealAnswer, saveDraft, restoreDraft, selectMode };
 `;

@@ -13,7 +13,7 @@ const grab = (name) => {
 };
 
 const PARSE_SYSTEM_PROMPT = script.match(/const PARSE_SYSTEM_PROMPT = `([\s\S]*?)`;/)[1];
-const settings = { apiBase: 'https://token-plan-cn.xiaomimimo.com/v1', apiKey: 'tp-REDACTED-REPLACE-WITH-YOUR-OWN-KEY', model: 'mimo-v2.6-flash' };
+const settings = { apiBase: 'https://token-plan-cn.xiaomimimo.com/v1', apiKey: process.env.QUIZ_API_KEY || '', model: 'mimo-v2.6-flash' };
 
 const code = `
 ${PARSE_SYSTEM_PROMPT ? 'const PARSE_SYSTEM_PROMPT = ' + JSON.stringify(PARSE_SYSTEM_PROMPT) + ';' : ''}

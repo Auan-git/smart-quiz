@@ -663,6 +663,72 @@ body {
   to { opacity: 1; transform: translate(-50%, 0); }
 }
 
+
+/* ===== 首页 ===== */
+.home { display: none; }
+.kicker {
+  margin: 0 0 8px;
+  color: var(--primary);
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+}
+.home h1 { font-size: 30px; letter-spacing: -0.03em; margin-bottom: 10px; }
+.hero-card {
+  display: grid;
+  grid-template-columns: 1.5fr 0.9fr;
+  gap: 18px;
+  align-items: center;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 26px;
+  margin-bottom: 16px;
+}
+.hero-card p { color: var(--text-secondary); line-height: 1.8; }
+.home-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.hero-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.hero-stats div {
+  background: var(--soft-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 16px 10px;
+  text-align: center;
+}
+.hero-stats b { display: block; font-size: 26px; letter-spacing: -0.03em; }
+.hero-stats span { color: var(--text-secondary); font-size: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.home-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px;
+  cursor: pointer;
+  font-size: 24px;
+  text-align: left;
+  transition: all var(--transition);
+  box-shadow: var(--shadow-sm);
+}
+.home-tile:hover { transform: translateY(-3px); border-color: var(--primary); box-shadow: var(--shadow); }
+.home-tile b { font-size: 15.5px; color: var(--text); letter-spacing: -0.01em; }
+.home-tile span { font-size: 12px; color: var(--text-secondary); line-height: 1.6; }
+.sync-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-sm); padding: 20px 22px; }
+.sync-card > b { font-size: 15px; }
+@media (max-width: 900px) {
+  .hero-card { grid-template-columns: 1fr; }
+  .grid3 { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 560px) {
+  .grid3 { grid-template-columns: 1fr; }
+  .home h1 { font-size: 23px; }
+}
+
 /* ===== 遮罩（移动端抽屉） ===== */
 .overlay {
   display: none;
@@ -713,7 +779,7 @@ body {
 <!-- Header -->
 <header class="header">
   <div class="header-left">
-    <div class="logo"><span class="logo-tile">📝</span><div class="logo-text"><b>智能刷题工具</b><span>AI 题库解析练习</span></div></div>
+    <div class="logo" onclick="showHome()" title="回到首页" style="cursor:pointer"><span class="logo-tile">📝</span><div class="logo-text"><b>智能刷题工具</b><span>AI 题库解析练习</span></div></div>
   </div>
   <div class="header-actions">
     <button class="btn small primary" onclick="openUploadModal()">⬆️ 上传题库</button>
@@ -762,6 +828,91 @@ body {
 
   <!-- Main -->
   <main class="main" id="mainContent">
+  <!-- ===== 首页 ===== -->
+  <div id="homeView" class="home">
+    <div class="hero-card">
+      <div>
+        <div class="kicker">SMART QUIZ · 智能刷题</div>
+        <h1>欢迎使用智能刷题工具</h1>
+        <p>AI 题库解析 · 多题型练习 · 模拟考试 · 多端同步。<br>先导入一个题库，然后开始刷题。</p>
+        <div class="home-actions">
+          <button class="btn primary" style="padding:13px 26px;font-size:16px" onclick="startPractice()">🚀 开始刷题（顺序练习）</button>
+          <button class="btn" style="padding:13px 22px;font-size:15px" onclick="openUploadModal()">⬆️ 题库导入</button>
+        </div>
+      </div>
+      <div class="hero-stats">
+        <div><b id="homeTotal">0</b><span>总题数</span></div>
+        <div><b id="homeDone">0</b><span>已做</span></div>
+        <div><b id="homeAcc">0%</b><span>正确率</span></div>
+      </div>
+    </div>
+
+    <div class="grid3">
+      <button class="home-tile" onclick="openUploadModal()">⬆️<b>题库导入</b><span>txt / md / docx / pdf / xlsx / csv / json</span></button>
+      <button class="home-tile" onclick="openBankModal()">📚<b>题库管理</b><span>切换 / 改名 / 导出 / 删除</span></button>
+      <button class="home-tile" onclick="openBackupModal()">💾<b>数据备份</b><span>本地备份恢复 · 云同步</span></button>
+      <button class="home-tile" onclick="openSettingsModal()">⚙️<b>设置</b><span>API · 打乱 · 公式渲染</span></button>
+      <button class="home-tile" onclick="startPractice('random')">🎲<b>随机练习</b><span>优先未做题</span></button>
+      <button class="home-tile" onclick="setPracticeMode('exam')">📝<b>模拟考试</b><span>倒计时 · 答题卡 · 成绩单</span></button>
+    </div>
+
+    <div class="card sync-card">
+      <b>☁️ 同步码（换设备继续刷题）</b>
+      <div class="form-hint">输入同一串同步码即可在其他设备恢复进度；点「生成」创建属于你的同步码。进度以同步码加密后存到云端，服务器看不到明文。</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input type="text" id="homeSyncCode" placeholder="XXXX-XXXX-XXXX-XXXX" style="flex:1;min-width:220px" autocomplete="off" spellcheck="false">
+        <button class="btn" onclick="generateHomeSyncCode()">🎲 生成</button>
+        <button class="btn primary" onclick="saveHomeSyncCode()">💾 保存并同步</button>
+        <button class="btn" onclick="syncDo('pull')">⬇️ 云端恢复</button>
+      </div>
+      <div class="form-hint" id="homeSyncStatus">未配置进度同步</div>
+    </div>
+  </div>
+
+  <!-- ===== 题库管理弹窗 ===== -->
+  <div class="modal-overlay" id="bankModal">
+    <div class="modal" style="max-width:620px">
+      <h2>📚 题库管理
+        <button class="modal-close" onclick="closeModal('bankModal')">✕</button>
+      </h2>
+      <div id="bankManageList"></div>
+      <div class="modal-actions">
+        <button class="btn" onclick="openUploadModal()">⬆️ 导入新题库</button>
+        <button class="btn" onclick="closeModal('bankModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== 数据备份弹窗 ===== -->
+  <div class="modal-overlay" id="backupModal">
+    <div class="modal" style="max-width:600px">
+      <h2>💾 数据备份
+        <button class="modal-close" onclick="closeModal('backupModal')">✕</button>
+      </h2>
+      <div class="form-row">
+        <label>本地完整备份（题库 + 做题进度，一个 JSON 文件）</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" onclick="exportAllBackup()">⬇️ 导出全部备份</button>
+          <button class="btn" onclick="document.getElementById('backupFileInput').click()">⬆️ 从备份恢复</button>
+          <input type="file" id="backupFileInput" accept=".json" style="display:none" onchange="importAllBackup(this.files[0]); this.value='';">
+        </div>
+        <div class="form-hint">恢复会把备份里的题库与进度合并进当前数据（同 id 以较新的为准）。</div>
+      </div>
+      <div class="form-row" style="border-top:1px solid var(--border);padding-top:14px">
+        <label>☁️ 云同步（同步码）</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="text" id="backupSyncCode" placeholder="XXXX-XXXX-XXXX-XXXX" style="flex:1;min-width:200px" autocomplete="off" spellcheck="false">
+          <button class="btn" onclick="generateBackupSyncCode()">🎲 生成</button>
+          <button class="btn primary" onclick="saveBackupSyncCode()">💾 保存并同步</button>
+        </div>
+        <div class="form-hint" id="backupSyncStatus">未配置进度同步</div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeModal('backupModal')">关闭</button>
+      </div>
+    </div>
+  </div>
+
     <!-- Stats -->
     <div class="stats-bar" id="statsBar">
       <div class="stat-card">
@@ -878,7 +1029,7 @@ body {
     <div class="form-row">
       <label>API Key</label>
       <input type="password" id="apiKeyInput" placeholder="tp-xxxxxx">
-      <div class="form-hint">仅保存在本机浏览器 localStorage，不会上传到其他地方。</div>
+      <div class="form-hint">仅保存在本机浏览器 localStorage，不会上传到其他地方。API Key 不随应用分发，请每个使用者自行填写。</div>
     </div>
 
     <div class="form-row">
@@ -952,7 +1103,7 @@ const STATE_KEY = 'quiz_app_state';
 
 const DEFAULT_SETTINGS = {
   apiBase: 'https://token-plan-cn.xiaomimimo.com/v1',
-  apiKey: 'tp-REDACTED-REPLACE-WITH-YOUR-OWN-KEY',
+  apiKey: '',   // 不随应用分发：使用者在「设置」里自行填写自己的 Key
   model: 'mimo-v2.6-flash',
   autoNext: true,   // 驾考宝典式：答对自动进入下一题（可在设置中关闭；考试中不生效）
   shufflePractice: false,   // 练习时打乱选项顺序
@@ -2142,6 +2293,187 @@ function handleFiles(files) {
 }
 
 // ============================================================
+// 视图切换：首页 / 刷题
+// ============================================================
+function setView(view) {
+  const home = document.getElementById('homeView');
+  const practice = ['statsBar', 'modeTabs', 'questionCard'];
+  if (view === 'home') {
+    home.style.display = 'block';
+    practice.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+  } else {
+    home.style.display = 'none';
+    practice.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
+  }
+}
+
+function showHome() {
+  setView('home');
+  updateStats();
+  const input = document.getElementById('homeSyncCode');
+  if (input) input.value = formatSyncCode(syncCfg.code || '');
+  refreshSyncStatus();
+  copySyncStatus();
+}
+
+function startPractice(mode) {
+  if (!bankStore.banks.length) { toast('请先导入一个题库'); openUploadModal(); return; }
+  setView('practice');
+  selectMode('all', mode === 'random' ? 'random' : 'sequential');
+}
+
+// ============================================================
+// 首页 / 备份弹窗 · 同步码
+// ============================================================
+function generateHomeSyncCode() {
+  if (!syncSupported()) { toast('当前环境不支持加密同步'); return; }
+  const input = document.getElementById('homeSyncCode');
+  if (input) input.value = formatSyncCode(makeSyncCode());
+  toast('已生成同步码，点「保存并同步」生效');
+}
+
+function saveHomeSyncCode() {
+  const input = document.getElementById('homeSyncCode');
+  if (applySyncCodeInput(input ? input.value : '')) {
+    toast('同步码已保存');
+    syncDo('push', { silent: true });
+  }
+}
+
+function generateBackupSyncCode() {
+  if (!syncSupported()) { toast('当前环境不支持加密同步'); return; }
+  const input = document.getElementById('backupSyncCode');
+  if (input) input.value = formatSyncCode(makeSyncCode());
+  toast('已生成同步码，点「保存并同步」生效');
+}
+
+function saveBackupSyncCode() {
+  const input = document.getElementById('backupSyncCode');
+  if (applySyncCodeInput(input ? input.value : '')) {
+    toast('同步码已保存');
+    syncDo('push', { silent: true });
+  }
+}
+
+function applySyncCodeInput(value) {
+  const codeInput = normalizeSyncCode(value);
+  if (!codeInput) { toast('请输入或生成同步码'); return false; }
+  if (codeInput !== syncCfg.code) {
+    syncCfg.code = codeInput;
+    syncCfg.lastError = '';
+    persistSyncCfg();
+    _syncKeyCache = { code: '', key: null };
+    refreshSyncStatus();
+    return true;
+  }
+  return true;
+}
+
+// ============================================================
+// 题库管理弹窗
+// ============================================================
+function openBankModal() {
+  renderBankManageList();
+  openModal('bankModal');
+}
+
+function openBackupModal() {
+  const input = document.getElementById('backupSyncCode');
+  if (input) input.value = formatSyncCode(syncCfg.code || '');
+  refreshSyncStatus();
+  copySyncStatus();
+  openModal('backupModal');
+}
+
+function copySyncStatus() {
+  const src = document.getElementById('syncStatus');
+  const text = src ? src.textContent : '';
+  for (const id of ['homeSyncStatus', 'backupSyncStatus']) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+}
+
+function renderBankManageList() {
+  const box = document.getElementById('bankManageList');
+  if (!bankStore.banks.length) {
+    box.innerHTML = '<div style="color:var(--text-secondary);padding:16px;text-align:center">还没有题库，点下方「导入新题库」开始</div>';
+    return;
+  }
+  box.innerHTML = bankStore.banks.map(b => {
+    const total = b.sections.reduce((a, s) => a + s.questions.length, 0);
+    const cur = currentBank && currentBank.id === b.id;
+    return `
+      <div class="history-row" style="${cur ? 'background:var(--primary-soft);border-radius:12px;' : ''}">
+        <div class="history-info">
+          <div style="font-weight:800">${escapeHtml(b.name)} ${b.builtin ? '🔒' : ''} ${cur ? '· 当前' : ''}</div>
+          <div class="history-meta">${b.sections.length} 个分组 · ${total} 题</div>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+          ${cur ? '' : `<button class="btn small" onclick="switchBank('${b.id}'); renderBankManageList()">切换</button>`}
+          ${b.builtin ? '' : `<button class="btn small" onclick="renameBank('${b.id}'); renderBankManageList()">✏️ 改名</button>
+          <button class="btn small" onclick="exportBank('${b.id}')">⬇️ 导出</button>
+          <button class="btn small danger" onclick="deleteBank('${b.id}'); renderBankManageList()">🗑 删除</button>`}
+          ${b.builtin ? `<button class="btn small" onclick="exportBank('${b.id}')">⬇️ 导出</button>` : ''}
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ============================================================
+// 数据备份：导出全部 / 恢复
+// ============================================================
+function exportAllBackup() {
+  const data = {
+    app: 'smart-quiz-backup',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    banks: bankStore.banks.filter(b => !b.builtin),
+    state: appState
+  };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = '智能刷题-完整备份-' + new Date().toISOString().slice(0, 10) + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  toast('已导出完整备份');
+}
+
+async function importAllBackup(file) {
+  if (!file) return;
+  try {
+    const data = JSON.parse(await file.text());
+    if (data.app !== 'smart-quiz-backup' || !Array.isArray(data.banks)) throw new Error('不是本工具的备份文件');
+    let added = 0;
+    for (const b of data.banks) {
+      if (!b.id || !Array.isArray(b.sections)) continue;
+      const exist = bankStore.banks.find(x => x.id === b.id);
+      if (exist) {
+        if ((b.updatedAt || 0) >= (exist.updatedAt || 0)) Object.assign(exist, b);
+      } else {
+        bankStore.banks.push(b);
+        added++;
+      }
+    }
+    if (data.state) {
+      for (const k of ['answers', 'correct', 'starred', 'drafts']) {
+        if (data.state[k]) appState[k] = { ...data.state[k], ...(appState[k] || {}) };
+      }
+      appState.examHistory = mergeHistory(appState.examHistory || [], data.state.examHistory || [], false);
+    }
+    persistBanks();
+    persist();
+    renderBankSelect();
+    switchBank(currentBank ? currentBank.id : (bankStore.banks[0] ? bankStore.banks[0].id : ''));
+    toast('备份已恢复（新增 ' + added + ' 个题库）');
+    closeModal('backupModal');
+  } catch (e) {
+    toast('恢复失败：' + (e.message || e));
+  }
+}
+
+// ============================================================
 // 题库管理
 // ============================================================
 function ensureBuiltinBank() {
@@ -2201,25 +2533,27 @@ function switchBank(bankId) {
   selectMode('all');
 }
 
-function renameBank() {
-  if (!currentBank) { toast('暂无题库'); return; }
-  const name = prompt('题库新名称：', currentBank.name);
+function renameBank(bankId) {
+  const bank = bankId ? bankStore.banks.find(b => b.id === bankId) : currentBank;
+  if (!bank) { toast('暂无题库'); return; }
+  const name = prompt('题库新名称：', bank.name);
   if (name && name.trim()) {
-    currentBank.name = name.trim();
+    bank.name = name.trim();
     persistBanks();
     renderBankSelect();
     toast('已重命名');
   }
 }
 
-function deleteBank() {
-  if (!currentBank) { toast('暂无题库'); return; }
-  if (currentBank.builtin) { toast('内置示例题库不可删除'); return; }
-  if (!confirm(`确定删除题库「${currentBank.name}」？该题库的做题记录也会一并清除。`)) return;
-  bankStore.banks = bankStore.banks.filter(b => b.id !== currentBank.id);
+function deleteBank(bankId) {
+  const bank = bankId ? bankStore.banks.find(b => b.id === bankId) : currentBank;
+  if (!bank) { toast('暂无题库'); return; }
+  if (bank.builtin) { toast('内置示例题库不可删除'); return; }
+  if (!confirm(`确定删除题库「${bank.name}」？该题库的做题记录也会一并清除。`)) return;
+  bankStore.banks = bankStore.banks.filter(b => b.id !== bank.id);
   persistBanks();
   // 清理状态
-  for (const sec of currentBank.sections) {
+  for (const sec of bank.sections) {
     for (const q of sec.questions) {
       delete appState.answers[q.id];
       delete appState.correct[q.id];
@@ -2232,11 +2566,12 @@ function deleteBank() {
   toast('题库已删除');
 }
 
-function exportBank() {
-  if (!currentBank) { toast('暂无题库'); return; }
+function exportBank(bankId) {
+  const bank = bankId ? bankStore.banks.find(b => b.id === bankId) : currentBank;
+  if (!bank) { toast('暂无题库'); return; }
   const data = {
-    name: currentBank.name,
-    sections: currentBank.sections.map(s => ({
+    name: bank.name,
+    sections: bank.sections.map(s => ({
       title: s.title,
       type: s.type,
       questions: s.questions.map(q => ({
@@ -2250,7 +2585,7 @@ function exportBank() {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = currentBank.name.replace(/[\\/:*?"<>|]/g, '_') + '.json';
+  a.download = bank.name.replace(/[\\/:*?"<>|]/g, '_') + '.json';
   a.click();
   URL.revokeObjectURL(a.href);
   toast('已导出 JSON');
@@ -2358,15 +2693,19 @@ function syncSupported() {
   return typeof crypto !== 'undefined' && !!crypto.subtle;
 }
 
-function generateSyncCode() {
-  if (!syncSupported()) { toast('当前环境不支持加密同步'); return; }
+function makeSyncCode() {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   const alph = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 去掉易混的 I/O/0/1
   let raw = '';
   for (const b of bytes) raw += alph[b % alph.length];
+  return raw;
+}
+
+function generateSyncCode() {
+  if (!syncSupported()) { toast('当前环境不支持加密同步'); return; }
   const input = document.getElementById('syncCodeInput');
-  input.value = formatSyncCode(raw);
+  input.value = formatSyncCode(makeSyncCode());
   toast('已生成同步码！点「💾 保存」生效，并请立刻记下这串码');
 }
 
@@ -2748,6 +3087,7 @@ function loadQuestions() {
   }
   const saved = bankStore.banks.find(b => b.id === appState.currentBankId);
   switchBank(saved ? saved.id : bankStore.banks[0].id);
+  showHome();   // 启动落首页，不直接进入题目
 }
 
 function pruneOrphanDrafts() {
@@ -2793,6 +3133,7 @@ function countDone(questions) {
 }
 
 function selectMode(mode, newPracticeMode) {
+  setView('practice');
   stopExam();
   examState = null;
   startNewAttempt();   // 新的一次练习：干净卷面
@@ -2852,6 +3193,7 @@ function setPracticeMode(mode) {
   }
   stopExam();
   startNewAttempt();
+  setView('practice');
   practiceMode = mode;
   updateModeTabs();
 
@@ -3712,6 +4054,12 @@ function updateStats() {
   const accuracy = answered > 0 ? Math.round(correct / answered * 100) : 0;
 
   document.getElementById('statTotal').textContent = total;
+  const hT = document.getElementById('homeTotal');
+  if (hT) {
+    hT.textContent = total;
+    document.getElementById('homeDone').textContent = answered;
+    document.getElementById('homeAcc').textContent = accuracy + '%';
+  }
   document.getElementById('statDone').textContent = answered;
   document.getElementById('statAccuracy').textContent = accuracy + '%';
   document.getElementById('statWrong').textContent = wrong;

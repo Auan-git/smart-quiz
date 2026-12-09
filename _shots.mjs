@@ -20,6 +20,9 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, dev
 await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
 await sleep(2500);
 await ev('settings.autoNext = false');
+await shot('v3-00-home.png');
+await ev('startPractice()');
+await sleep(300);
 
 // 导入题库
 await ev('openUploadModal()');

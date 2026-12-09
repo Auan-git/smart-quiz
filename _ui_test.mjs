@@ -13,6 +13,7 @@ const SHOTS = 'E:/work/_ui_shots';
 mkdirSync(SHOTS, { recursive: true });
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const LIVE_KEY = process.env.QUIZ_API_KEY || '';   // 联网 AI 检查需要；Key 不入库，由环境变量提供
 let pass = 0, fail = 0;
 const blocked = [];
 const check = (name, cond, detail) => {
@@ -23,7 +24,7 @@ const block = (name, detail) => { blocked.push(name + ': ' + detail); console.lo
 const blockK = block;
 
 const proc = spawn(exe, [
-  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  '--headless=new', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--no-default-browser-check',
   '--remote-debugging-port=' + PORT,
   '--user-data-dir=E:/work/_ui_profile_v2',
   'about:blank'
@@ -82,12 +83,43 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, dev
 await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
 await sleep(2500);
 
-// ===== 1. 启动与内置题库 =====
+// ===== 1. 启动：首页（不直接进题） =====
 check('启动：标题正确', ((await evalJs('document.title')) || '').includes('智能刷题工具'));
+check('启动：显示首页且不直接进题', (await evalJs("document.getElementById('homeView').style.display")) === 'block' && (await evalJs("document.getElementById('questionCard').style.display")) === 'none');
+check('首页：功能磁贴齐全（导入/管理/备份/设置/随机/考试）', (await evalJs("document.querySelectorAll('.home-tile').length")) >= 6);
+check('首页：含同步码输入与开始刷题', await evalJs("!!document.getElementById('homeSyncCode') && !!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('开始刷题'))") === true);
+check('安全：API Key 不随应用分发', (await evalJs("DEFAULT_SETTINGS.apiKey")) === '');
 check('启动：内置题库自动加载', ((await evalJs("Array.from(document.getElementById('bankSelect').options).map(o => o.text).join('|')")) || '').includes('内置'));
-check('启动：首屏可刷题', await evalJs("!!document.querySelector('.question-text')") === true);
+if (LIVE_KEY) await evalJs("settings.apiKey = " + JSON.stringify(LIVE_KEY));
 await evalJs('settings.autoNext = false');   // 保证测试确定性；自动跳题在专门环节开启验证
 await shot('01-home.png');
+
+// ===== 1b. 首页：题库管理 / 数据备份 / 同步码 =====
+await evalJs("openBankModal()");
+await sleep(200);
+check('题库管理：弹窗列出题库', (await evalJs("document.querySelectorAll('#bankManageList .history-row').length")) >= 1);
+await evalJs("closeModal('bankModal')");
+await evalJs("openBackupModal()");
+await sleep(200);
+check('数据备份：弹窗含备份与同步码入口', await evalJs("!!document.getElementById('backupSyncCode') && !!document.getElementById('backupFileInput')") === true);
+const bakText = await evalJs("(async () => { window.__cap = null; const oc = URL.createObjectURL, oa = HTMLAnchorElement.prototype.click, orv = URL.revokeObjectURL; URL.createObjectURL = (b) => { window.__cap = b; return 'blob:cap'; }; URL.revokeObjectURL = () => {}; HTMLAnchorElement.prototype.click = () => {}; exportAllBackup(); URL.createObjectURL = oc; URL.revokeObjectURL = orv; HTMLAnchorElement.prototype.click = oa; return await window.__cap.text(); })()");
+try {
+  const bak = JSON.parse(bakText);
+  check('数据备份：导出含题库与进度', bak.app === 'smart-quiz-backup' && Array.isArray(bak.banks) && !!bak.state && !!bak.state.answers);
+  await evalJs("window.__bakText = " + JSON.stringify(bakText) + "; true");
+  await evalJs("(async () => { await importAllBackup(new File([window.__bakText], 'bak.json')); return true; })()");
+  await sleep(300);
+  check('数据备份：备份恢复可导入（幂等合并）', (await evalJs("bankStore.banks.length")) >= 1);
+} catch (e) { check('数据备份：导出含题库与进度', false, String(e)); }
+await evalJs("closeModal('backupModal')");
+await evalJs("showHome(); generateHomeSyncCode(); saveHomeSyncCode()");
+await sleep(300);
+check('首页：同步码生成并保存', (await evalJs("syncCfg.code.length")) >= 12);
+
+// 进入刷题
+await evalJs("startPractice()");
+await sleep(300);
+check('启动：开始刷题进入题目界面', await evalJs("!!document.querySelector('.question-text')") === true);
 
 // ===== 2. JSONL 导入 + 题库管理（改名/导出/切换/删除） =====
 await evalJs('openUploadModal()');
@@ -285,8 +317,9 @@ await evalJs("document.querySelector('[data-mode=\"exam\"]').click()");
 await sleep(400);
 check('考试：倒计时显示剩余时间', ((await evalJs("document.getElementById('examTimer').textContent")) || '').includes('剩余'));
 await evalJs("examSeconds = EXAM_LIMIT_SECONDS - 2");
-await sleep(3500);
-check('考试：时间到自动交卷', await evalJs("!!document.querySelector('.exam-score')") === true);
+let autoSubmitted = false;
+for (let i = 0; i < 40 && !autoSubmitted; i++) { await sleep(500); autoSubmitted = (await evalJs("!!document.querySelector('.exam-score')")) === true; }
+check('考试：时间到自动交卷', autoSubmitted === true);
 await evalJs("openHistoryModal()");
 await sleep(200);
 check('成绩单：自动交卷的考试已入档', (await evalJs('document.querySelectorAll("#historyList .history-row").length')) >= 1);
@@ -316,7 +349,8 @@ try {
   else { block('云同步端到端', JSON.stringify(j)); }
 } catch (e) { block('云同步端到端', String(syncRes).slice(0, 120)); }
 
-// ===== 13. 测试连接（联网） =====
+// ===== 13. 测试连接（联网，需 QUIZ_API_KEY） =====
+if (!LIVE_KEY) { blockK('测试连接', '未配置 QUIZ_API_KEY 环境变量'); } else {
 const modelCount = await evalJs("(async () => { window.__fetchStatus = null; const of = window.fetch; window.fetch = async (...a) => { try { const r = await of(...a); window.__fetchStatus = r.status; return r; } catch (e) { window.__fetchStatus = 'ERR:' + e.message; throw e; } }; await testConnection(); window.fetch = of; return document.getElementById('modelList').children.length; })()");
 if (modelCount > 0) {
   check('测试连接：拉取到可用模型列表', true);
@@ -324,6 +358,7 @@ if (modelCount > 0) {
   block('测试连接', 'fetch=' + await evalJs('window.__fetchStatus'));
 }
 await evalJs("closeModal('settingsModal')");
+}
 
 // ===== 13b. 本地快速解析（免 API，离线规则解析） =====
 await evalJs('openUploadModal()');
@@ -337,7 +372,8 @@ check('本地解析：状态显示解析成功', ((await evalJs("document.getEle
 await shot('18-local-parse.png');
 await evalJs("closeModal('uploadModal')");
 
-// ===== 14. AI 解析（联网，txt 题库） =====
+// ===== 14. AI 解析（联网，txt 题库，需 QUIZ_API_KEY） =====
+if (!LIVE_KEY) { blockK('AI 解析（txt）', '未配置 QUIZ_API_KEY 环境变量'); } else {
 await evalJs('openUploadModal()');
 await setFile(['E:/work/测试题库-10题.txt']);
 await sleep(300);
@@ -358,6 +394,7 @@ if (parsed) {
   block('AI 解析（txt）', (parseErr || '超时').slice(0, 150));
 }
 await evalJs("closeModal('uploadModal')");
+}
 
 // ===== 14c. 手动加题（多选）→ 作答 → 编辑改答案 → 重新判分 =====
 await evalJs("openEditModal()");
@@ -442,7 +479,8 @@ if (mathReady) {
   blockK('公式渲染（KaTeX CDN 加载）', '20 秒未就绪');
 }
 
-// ===== 15c. AI 单题解析 / 追问 / 存回（真实 LLM） =====
+// ===== 15c. AI 单题解析 / 追问 / 存回（真实 LLM，需 QUIZ_API_KEY） =====
+if (!LIVE_KEY) { blockK('AI 单题解析', '未配置 QUIZ_API_KEY 环境变量'); } else {
 await evalJs("currentIndex = currentQuestions.findIndex(q => q.question.includes('诗仙')); renderQuestion()");
 await sleep(200);
 await evalJs("document.querySelector('[onclick=\"openAiModal()\"]').click()");
@@ -463,6 +501,7 @@ if ((aiErr || '').includes('AI 请求失败')) {
   check('AI 解析：讲解存回题库', (await evalJs("(function(){ const q = allSections.flatMap(s => s.questions).find(q => q.question.includes('诗仙')); return q ? q.explanation.includes('【AI 讲解】') : false; })()")) === true);
 }
 await evalJs("closeModal('aiModal')");
+}
 
 // ===== 15d. 随机优先未做题（UI） =====
 await evalJs("setPracticeMode('random')");
