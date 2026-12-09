@@ -1044,7 +1044,8 @@ body {
       <label>模型</label>
       <input type="text" id="modelInput" list="modelList" placeholder="mimo-v2.6-flash">
       <datalist id="modelList"></datalist>
-      <div class="form-hint">点击「测试连接」可自动拉取可用模型列表。解析题目建议用 mimo-v2.6-flash（快），或 mimo-v2.6-pro（准）。</div>
+      <div id="modelChips" style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px"></div>
+      <div class="form-hint">点击「测试连接」拉取可用模型（点击按钮直接选用）。解析题目建议用 mimo-v2.6-flash（快），或 mimo-v2.6-pro（准）。</div>
     </div>
 
     <div class="form-row">
@@ -2674,28 +2675,62 @@ function saveSettings() {
   }
 }
 
+// 兼容各家 OpenAI 兼容接口的 /models 返回结构
+function extractModelIds(data) {
+  const pick = (arr) => (Array.isArray(arr) ? arr : []).map(m => {
+    if (typeof m === 'string') return m;
+    if (m && typeof m === 'object') return m.id || m.name || m.model || m.model_name || '';
+    return '';
+  }).map(s => String(s).trim()).filter(Boolean);
+  const out = [];
+  const seen = new Set();
+  for (const s of [...pick(data && data.data), ...pick(data && data.data && data.data.models), ...pick(data && data.models), ...pick(Array.isArray(data) ? data : null)]) {
+    if (!seen.has(s)) { seen.add(s); out.push(s); }
+  }
+  return out;
+}
+
+function pickModel(id) {
+  const input = document.getElementById('modelInput');
+  if (input) { input.value = id; toast('已选择模型：' + id); }
+}
+
+function renderModelChips(models) {
+  const box = document.getElementById('modelChips');
+  if (!box) return;
+  if (!models.length) { box.innerHTML = '<span class="form-hint">接口未返回模型列表，可直接手动输入模型名</span>'; return; }
+  box.innerHTML = models.slice(0, 24).map(id =>
+    '<button type="button" class="btn small" onclick="pickModel(this.textContent)" style="margin:2px">' + escapeHtml(id) + '</button>'
+  ).join('');
+}
+
 async function testConnection() {
   const apiBase = document.getElementById('apiBaseInput').value.trim().replace(/\/+$/, '');
   const apiKey = document.getElementById('apiKeyInput').value.trim();
   const modelInput = document.getElementById('modelInput');
   if (!apiBase || !apiKey) { toast('请填写 API 地址和 Key'); return; }
   toast('正在测试连接…');
+  const list = document.getElementById('modelList');
+  const chips = document.getElementById('modelChips');
+  if (list) list.innerHTML = '';
+  if (chips) chips.innerHTML = '<span class="form-hint">正在获取模型列表……</span>';
   try {
     const resp = await fetch(apiBase + '/models', {
       headers: { 'Authorization': 'Bearer ' + apiKey }
     });
     if (!resp.ok) throw new Error('HTTP ' + resp.status);
     const data = await resp.json();
-    const models = (data.data || []).map(m => m.id);
-    const list = document.getElementById('modelList');
-    list.innerHTML = models.map(id => `<option value="${escapeHtml(id)}">`).join('');
-    if (models.length && !models.includes(modelInput.value)) {
-      // 若当前模型不在列表里，保留输入但提示
-      toast(`连接成功！共 ${models.length} 个可用模型（下拉可选）`);
+    const models = extractModelIds(data);
+    if (list) list.innerHTML = models.map(id => `<option value="${escapeHtml(id)}">`).join('');
+    renderModelChips(models);
+    if (!models.length) {
+      toast('连接成功，但接口未返回模型列表，请手动输入模型名');
     } else {
-      toast(`连接成功！共 ${models.length} 个可用模型`);
+      if (!modelInput.value.trim()) modelInput.value = models[0];
+      toast(`连接成功！共 ${models.length} 个可用模型（点下方按钮可直接选用）`);
     }
   } catch (e) {
+    if (chips) chips.innerHTML = '';
     toast('连接失败: ' + e.message);
   }
 }

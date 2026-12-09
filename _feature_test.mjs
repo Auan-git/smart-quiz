@@ -63,13 +63,15 @@ ${grab('shufflePreferUndone')}
 ${grab('submitExam')}
 ${grab('aiSaveToBank')}
 ${grab('buildSettingsPayload')}
+${grab('extractModelIds')}
+${grab('pickModel')}
 ${grab('applySettingsPayload')}
 ${grab('buildSyncPayload')}
 ${grab('mergeMaps')}
 ${grab('mergeHistory')}
 ${grab('mergeBanks')}
 ${grab('applySyncData')}
-globalThis.__api = { renderRich, shufflePreferUndone, submitExam, aiSaveToBank, buildSyncPayload, applySyncData, buildSettingsPayload, applySettingsPayload };
+globalThis.__api = { renderRich, shufflePreferUndone, submitExam, aiSaveToBank, buildSyncPayload, applySyncData, buildSettingsPayload, applySettingsPayload, extractModelIds, pickModel };
 `;
 eval(code);
 const api = globalThis.__api;
@@ -134,6 +136,14 @@ globalThis.settings.apiKey = 'KEEPME';
 const remoteOld = { v: 1, updatedAt: Date.now() + 2000, state: { answers: {}, correct: {}, starred: {}, theme: 'light', currentBankId: '', examHistory: [] }, banks: [] };
 api.applySyncData(remoteOld, true);
 check('同步恢复：旧版云端无 settings 时保留本地配置', settings.apiKey === 'KEEPME');
+
+// ===== 6. 模型列表解析（各家接口结构兼容） =====
+check('模型列表：标准 data[].id', JSON.stringify(api.extractModelIds({ data: [{ id: 'a' }, { id: 'b' }] })) === '["a","b"]');
+check('模型列表：字符串数组', JSON.stringify(api.extractModelIds({ data: ['x', 'y'] })) === '["x","y"]');
+check('模型列表：models[].name/id 混合', JSON.stringify(api.extractModelIds({ models: [{ name: 'n1' }, { id: 'i2' }, 's3'] })) === '["n1","i2","s3"]');
+check('模型列表：嵌套 data.models', JSON.stringify(api.extractModelIds({ data: { models: ['x1', 'x2'] } })) === '["x1","x2"]');
+check('模型列表：顶层数组', JSON.stringify(api.extractModelIds(['m1', 'm2'])) === '["m1","m2"]');
+check('模型列表：去重与空值', JSON.stringify(api.extractModelIds({ data: [{ id: 'a' }, { id: 'a' }, {}] })) === '["a"]' && JSON.stringify(api.extractModelIds({ data: [] })) === '[]');
 
 console.log(`\n结果：${pass} 通过，${fail} 失败`);
 process.exit(fail ? 1 : 0);

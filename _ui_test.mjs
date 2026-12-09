@@ -354,6 +354,9 @@ if (!LIVE_KEY) { blockK('测试连接', '未配置 QUIZ_API_KEY 环境变量'); 
 const modelCount = await evalJs("(async () => { window.__fetchStatus = null; const of = window.fetch; window.fetch = async (...a) => { try { const r = await of(...a); window.__fetchStatus = r.status; return r; } catch (e) { window.__fetchStatus = 'ERR:' + e.message; throw e; } }; await testConnection(); window.fetch = of; return document.getElementById('modelList').children.length; })()");
 if (modelCount > 0) {
   check('测试连接：拉取到可用模型列表', true);
+  check('测试连接：模型按钮组渲染', (await evalJs("document.querySelectorAll('#modelChips button').length")) > 0);
+  await evalJs("document.querySelector('#modelChips button').click()");
+  check('测试连接：点按钮填入模型名', (await evalJs("document.getElementById('modelInput').value")) === (await evalJs("document.querySelector('#modelChips button').textContent")));
 } else {
   block('测试连接', 'fetch=' + await evalJs('window.__fetchStatus'));
 }
