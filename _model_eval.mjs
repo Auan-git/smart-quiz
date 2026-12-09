@@ -3,7 +3,7 @@
 import { readFileSync } from 'fs';
 
 const API = 'https://token-plan-cn.xiaomimimo.com/v1/chat/completions';
-const KEY = 'tp-REDACTED-REPLACE-WITH-YOUR-OWN-KEY';
+const KEY = process.env.QUIZ_API_KEY || '';   // API Key 不入库：由环境变量注入
 
 // ---- 复用 index.html 中的实现 ----
 const html = readFileSync('index.html', 'utf-8');
