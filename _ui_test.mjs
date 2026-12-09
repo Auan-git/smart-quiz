@@ -403,6 +403,23 @@ await sleep(300);
 check('考试：交卷退出答题卡', await evalJs("!!document.querySelector('.exam-score')") === true);
 await evalJs("settings.shuffleExam = false");
 
+// ===== 14e. Excel / PDF 导入（本地提取 + 本地解析） =====
+await evalJs('openUploadModal()');
+await setFile(['E:/work/测试表格.xlsx']);
+await sleep(300);
+await evalJs("document.getElementById('btnLocalParse').click()");
+await sleep(800);
+check('Excel 导入：xlsx 解析出 4 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 4 题'), ((await evalJs("document.getElementById('previewBox').innerText")) || '').slice(0, 60));
+await evalJs("closeModal('uploadModal')");
+await evalJs('openUploadModal()');
+await setFile(['E:/work/测试题库.pdf']);
+await sleep(300);
+await evalJs("document.getElementById('btnLocalParse').click()");
+await sleep(800);
+check('PDF 导入：文字层解析出 2 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 2 题'), ((await evalJs("document.getElementById('previewBox').innerText")) || '').slice(0, 60));
+await shot('20-pdf-import.png');
+await evalJs("closeModal('uploadModal')");
+
 // ===== 15. 主题 / 侧栏 / 移动端 =====
 await evalJs('toggleTheme()');
 await sleep(200);
