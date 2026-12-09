@@ -25,6 +25,7 @@ if (prompt && prompt[1].includes('简答题、论述题、计算题')) {
 
 // ---- DOM / 全局桩 ----
 const els = {};
+globalThis.window = globalThis;
 globalThis.document = {
   getElementById: (id) => els[id] || (els[id] = { innerHTML: '' }),
   createElement: () => ({
@@ -66,6 +67,7 @@ ${grab('escapeHtml')}
 ${grab('getQuestionSource')}
 ${grab('inExamSession')}
 ${grab('isMulti')}
+${grab('renderRich')}
 ${grab('needShuffleOptions')}
 ${grab('getOptionOrder')}
 ${grab('renderQuestion')}

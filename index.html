@@ -459,6 +459,26 @@ body {
 .history-info { flex: 1; }
 .history-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
 
+/* AI 对话 */
+.ai-chat-log {
+  max-height: 380px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 2px;
+}
+.ai-bubble {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 14px;
+  line-height: 1.7;
+  word-break: break-word;
+}
+.ai-bubble.assistant { background: var(--bg); border: 1px solid var(--border); align-self: flex-start; }
+.ai-bubble.user { background: var(--primary); color: #fff; align-self: flex-end; }
+
 .btn.success { background: rgba(82,196,26,0.08); border-color: var(--success); color: var(--success); }
 .btn.success:hover { border-color: var(--success); color: var(--success); opacity: 0.85; }
 
@@ -1036,6 +1056,12 @@ body {
       </label>
     </div>
 
+    <div class="form-row">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px">
+        <input type="checkbox" id="mathRenderInput" style="width:auto"> ∑ 公式渲染（题干/选项/解析里的 $…$ LaTeX；首次启用需联网加载 KaTeX）
+      </label>
+    </div>
+
     <div class="form-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:6px">
       <label style="font-size:14px;color:var(--text)">☁️ 进度同步（换设备继续刷题）</label>
       <div class="form-hint" style="margin-bottom:4px">进度用同步码加密后存到云端（服务器也看不到明文），配置后自动同步；换设备输入同一串码即可恢复。</div>
@@ -1081,6 +1107,7 @@ const DEFAULT_SETTINGS = {
   autoNext: true,   // 驾考宝典式：答对自动进入下一题（可在设置中关闭；考试中不生效）
   shufflePractice: false,   // 练习时打乱选项顺序
   shuffleExam: false,       // 考试时打乱选项顺序
+  mathRender: false,        // LaTeX 公式渲染（首次启用需联网加载 KaTeX）
   supabaseUrl: 'https://flvododpgebzmbrwrqwx.supabase.co', // 进度同步云端（部署者配置一次，全班共用）
   supabaseAnonKey: 'sb_publishable_hJ0j76MC_vIjq1qJs6kG5w_ZIHK0PXe'
 };
@@ -2389,6 +2416,7 @@ function openSettingsModal() {
   document.getElementById('autoNextInput').checked = settings.autoNext !== false;
   document.getElementById('shufflePracticeInput').checked = !!settings.shufflePractice;
   document.getElementById('shuffleExamInput').checked = !!settings.shuffleExam;
+  document.getElementById('mathRenderInput').checked = !!settings.mathRender;
   document.getElementById('syncCodeInput').value = formatSyncCode(syncCfg.code || '');
   refreshSyncStatus();
   openModal('settingsModal');
@@ -2401,6 +2429,8 @@ function saveSettings() {
   settings.autoNext = document.getElementById('autoNextInput').checked;
   settings.shufflePractice = document.getElementById('shufflePracticeInput').checked;
   settings.shuffleExam = document.getElementById('shuffleExamInput').checked;
+  settings.mathRender = document.getElementById('mathRenderInput').checked;
+  if (settings.mathRender) ensureKatex();
   saveJSON(SETTINGS_KEY, settings);
 
   // 同步码：输入框有内容则更新（空则保留原值，清除要用「清除同步码」按钮）
@@ -2857,7 +2887,8 @@ function openUploadModal() {
 // ============================================================
 function loadQuestions() {
   ensureBuiltinBank();
-  pruneOrphanDrafts();   // 清理已删除/重导题目遗留的孤儿草稿
+  pruneOrphanDrafts();
+  if (settings.mathRender) ensureKatex();   // 清理已删除/重导题目遗留的孤儿草稿
   if (bankStore.banks.length === 0) {
     renderBankSelect();
     renderSidebar();
@@ -2941,7 +2972,7 @@ function selectMode(mode, newPracticeMode) {
   }
 
   if (practiceMode === 'random') {
-    questions = shuffle([...questions]);
+    questions = shufflePreferUndone(questions);
   }
 
   currentQuestions = questions;
@@ -2996,11 +3027,11 @@ function setPracticeMode(mode) {
     updateModeTabs();
     if (currentMode === 'all') {
       let qs = allSections.flatMap(s => s.questions);
-      currentQuestions = mode === 'random' ? shuffle([...qs]) : [...qs];
+      currentQuestions = mode === 'random' ? shufflePreferUndone(qs) : [...qs];
     } else {
       const section = allSections.find(s => s.title === currentMode);
       if (section) {
-        currentQuestions = mode === 'random' ? shuffle([...section.questions]) : [...section.questions];
+        currentQuestions = mode === 'random' ? shufflePreferUndone(section.questions) : [...section.questions];
       }
     }
     currentIndex = 0;
@@ -3014,6 +3045,39 @@ function setPracticeMode(mode) {
 function updateModeTabs() {
   document.querySelectorAll('.mode-tab').forEach(tab => {
     tab.classList.toggle('active', tab.dataset.mode === practiceMode);
+  });
+}
+
+// ===== 富文本渲染（HTML 转义 + 可选 LaTeX 公式） =====
+function renderRich(text) {
+  const s = String(text == null ? '' : text);
+  if (typeof katex === 'undefined' || !window.__katexReady) return escapeHtml(s);
+  const re = /\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\\\(([\s\S]+?)\\\)|\\\[([\s\S]+?)\\\]/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(s))) {
+    out += escapeHtml(s.slice(last, m.index));
+    const math = m[1] || m[2] || m[3] || m[4] || '';
+    try {
+      out += katex.renderToString(math, { throwOnError: false, displayMode: !!(m[1] || m[4]) });
+    } catch { out += escapeHtml(m[0]); }
+    last = m.index + m[0].length;
+  }
+  return out + escapeHtml(s.slice(last));
+}
+
+let katexLoader = null;
+function ensureKatex() {
+  if (!settings.mathRender || window.__katexReady || katexLoader) return;
+  katexLoader = new Promise((resolve) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css';
+    document.head.appendChild(link);
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js';
+    sc.onload = () => { window.__katexReady = true; toast('∑ 公式渲染已启用'); renderQuestion(); resolve(true); };
+    sc.onerror = () => { toast('公式库加载失败（需联网），保持纯文本显示'); katexLoader = null; resolve(false); };
+    document.head.appendChild(sc);
   });
 }
 
@@ -3086,7 +3150,7 @@ function renderQuestion() {
     </div>
     ${revealed ? `
       <div class="explanation-box show">
-        📖 参考答案${q.explanation ? '\n' + escapeHtml(q.explanation) : '\n（本题未提供参考答案）'}
+        📖 参考答案${q.explanation ? '\n' + renderRich(q.explanation) : '\n（本题未提供参考答案）'}
       </div>
     ` : ''}
   `) : `
@@ -3110,7 +3174,7 @@ function renderQuestion() {
         return `
           <div class="${cls}" onclick="${multi ? `toggleMulti(${currentIndex}, ${real})` : `selectAnswer(${currentIndex}, ${real})`}">
             <span class="option-letter">${String.fromCharCode(65 + disp)}</span>
-            <span style="white-space:pre-wrap">${escapeHtml(opt)}</span>
+            <span style="white-space:pre-wrap">${renderRich(opt)}</span>
             ${mark}
           </div>`;
       }).join('')}
@@ -3127,8 +3191,8 @@ function renderQuestion() {
     ${!inExam && isAnswered && hasAnswer ? `
       <div class="explanation-box show">
         ${isCorrect ? '✅ 回答正确！' : '❌ 回答错误。'}
-        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
-        <br>📌 正确答案：${(multi ? q.answer : [q.answer]).map(i => letterOf(i) + '. ' + escapeHtml(q.options[i] || '')).join('；')}
+        ${q.explanation ? '\n💡 ' + renderRich(q.explanation) : ''}
+        <br>📌 正确答案：${(multi ? q.answer : [q.answer]).map(i => letterOf(i) + '. ' + renderRich(q.options[i] || '')).join('；')}
       </div>
     ` : ''}
 
@@ -3149,9 +3213,10 @@ function renderQuestion() {
           ${appState.starred[q.id] ? '⭐' : '☆'}
         </button>
         ${inExam ? '' : `<button class="btn small" onclick="openEditModal('${q.id}')" title="编辑本题">✏️</button>`}
+        ${inExam ? '' : `<button class="btn small" onclick="openAiModal()" title="AI 解析本题 / 追问">🤖</button>`}
       </div>
     </div>
-    <div class="question-text">${escapeHtml(q.question)}</div>
+    <div class="question-text">${renderRich(q.question)}</div>
     ${bodyHtml}
     ${inExam ? renderExamCard() : ''}
 
@@ -3433,6 +3498,9 @@ function submitExam() {
   // 客观题（有标准答案）计分并合并进练习进度（错题本/统计生效）；主观题、无标准答案题不计分
   let correct = 0, wrong = 0, scored = 0, answered = 0, subjective = 0, noKnown = 0;
   const rows = [];
+  const secMap = {};
+  for (const s of allSections) for (const qq of s.questions) secMap[qq.id] = s.title;
+  const secScore = {};   // 按分组/题型汇总得分（仅计分题）
   currentQuestions.forEach((q, i) => {
     const ua = examState.answers[q.id];
     const hasUa = Array.isArray(ua) ? ua.length > 0 : ua !== undefined;
@@ -3450,7 +3518,10 @@ function submitExam() {
     }
     scored++;
     const ok = judgeAnswer(q, ua);
-    if (ok) correct++;
+    const t = secMap[q.id] || '其他';
+    if (!secScore[t]) secScore[t] = { c: 0, n: 0 };
+    secScore[t].n++;
+    if (ok) { correct++; secScore[t].c++; }
     else if (hasUa) wrong++;
     if (hasUa) {
       appState.answers[q.id] = ua;
@@ -3472,6 +3543,7 @@ function submitExam() {
   const m = Math.floor(examSeconds / 60);
   const s = examSeconds % 60;
   const notAnswered = scored - correct - wrong;
+  const secSummary = Object.entries(secScore).map(([t, v]) => t + ' ' + v.c + '/' + v.n).join(' · ');
 
   document.getElementById('questionContent').innerHTML = `
     <div class="exam-result">
@@ -3484,6 +3556,7 @@ function submitExam() {
         <p>✅ 计分题正确: ${correct} / ${scored}${wrong ? `（❌ 错 ${wrong} 题）` : ''}${notAnswered ? `（⬜ 未答 ${notAnswered} 题）` : ''}</p>
         <p>📝 已答: ${answered} / ${currentQuestions.length}</p>
         <p>✍️ 不计分: 主观题 ${subjective} 题${noKnown ? ` · 无标准答案 ${noKnown} 题` : ''}</p>
+        <p>📊 分组得分：${secSummary || '—'}</p>
       </div>
       <div style="margin-top:24px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
         <button class="btn primary" onclick="setPracticeMode('sequential')">返回练习</button>
@@ -3495,6 +3568,83 @@ function submitExam() {
         ${rows.join('')}
       </div>
     </div>`;
+}
+
+// ===== 单题 AI 解析 / 追问 / 存回题库 =====
+let aiChat = null;   // { qid, q, messages: [{role, content}] }
+
+async function chatLLM(messages) {
+  const base = settings.apiBase.replace(/\/+$/, '');
+  const resp = await fetch(base + '/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.apiKey },
+    body: JSON.stringify({ model: settings.model, messages, temperature: 0.6 })
+  });
+  if (!resp.ok) throw new Error('HTTP ' + resp.status);
+  const data = await resp.json();
+  return (data.choices && data.choices[0] && data.choices[0].message) ? String(data.choices[0].message.content || '') : '';
+}
+
+function openAiModal() {
+  const q = currentQuestions[currentIndex];
+  if (!q) return;
+  if (!settings.apiKey || !settings.apiBase) { toast('请先在「设置」中配置大模型 API'); openSettingsModal(); return; }
+  const stem = '题目：' + q.question +
+    (q.options.length ? '\n选项：' + q.options.map((o, i) => String.fromCharCode(65 + i) + '. ' + o).join('\n') : '') +
+    (q.options.length === 0 ? '\n（主观题）' : isMulti(q) ? '\n（多选题）' : '') +
+    ((isMulti(q) ? q.answer.length > 0 : q.answer >= 0) ? '\n参考答案：' + answerToLetters(q.answer) : '') +
+    (q.explanation ? '\n已有解析：' + q.explanation : '');
+  aiChat = {
+    qid: q.id,
+    q,
+    messages: [
+      { role: 'system', content: '你是一位耐心的老师。针对题目给出清晰讲解：先明确答案（若提供参考答案以它为准），再分步骤解释，最后指出易错点。用中文、简洁分点。' },
+      { role: 'user', content: stem + '\n\n请讲解这道题。' }
+    ]
+  };
+  document.getElementById('aiChatLog').innerHTML = '<div class="ai-bubble assistant">🤖 正在生成讲解……</div>';
+  document.getElementById('aiSaveBtn').style.display = 'none';
+  openModal('aiModal');
+  aiSend(false);
+}
+
+async function aiSend(isFollowup) {
+  if (!aiChat) return;
+  const log = document.getElementById('aiChatLog');
+  const input = document.getElementById('aiChatInput');
+  if (isFollowup) {
+    const text = input.value.trim();
+    if (!text) return;
+    aiChat.messages.push({ role: 'user', content: text });
+    log.innerHTML += '<div class="ai-bubble user">' + escapeHtml(text).replace(/\n/g, '<br>') + '</div>';
+    input.value = '';
+  }
+  log.innerHTML += '<div class="ai-bubble assistant" id="aiPending">🤖 思考中……</div>';
+  log.scrollTop = log.scrollHeight;
+  try {
+    const reply = await chatLLM(aiChat.messages);
+    aiChat.messages.push({ role: 'assistant', content: reply });
+    const pending = document.getElementById('aiPending');
+    if (pending) pending.outerHTML = '<div class="ai-bubble assistant">' + escapeHtml(reply).replace(/\n/g, '<br>') + '</div>';
+    document.getElementById('aiSaveBtn').style.display = '';
+  } catch (e) {
+    const pending = document.getElementById('aiPending');
+    if (pending) pending.outerHTML = '<div class="ai-bubble assistant" style="color:var(--danger)">AI 请求失败：' + escapeHtml(String(e.message || e)) + '</div>';
+  }
+  const log2 = document.getElementById('aiChatLog');
+  log2.scrollTop = log2.scrollHeight;
+}
+
+function aiSaveToBank() {
+  if (!aiChat) return;
+  const last = [...aiChat.messages].reverse().find(m => m.role === 'assistant');
+  if (!last) { toast('还没有可保存的讲解'); return; }
+  const q = aiChat.q;
+  q.explanation = (q.explanation ? q.explanation + '\n\n' : '') + '【AI 讲解】\n' + last.content;
+  persistBanks();
+  closeModal('aiModal');
+  renderQuestion();
+  toast('AI 讲解已存回题库');
 }
 
 // ===== 题目编辑 / 手动加题 =====
@@ -3795,6 +3945,13 @@ function showWelcome(noBank) {
 }
 
 // ===== UTILITIES =====
+function shufflePreferUndone(questions) {
+  // 随机练习优先未做题：未做的打乱在前，做过的打乱在后
+  const undone = questions.filter(q => appState.answers[q.id] === undefined);
+  const done = questions.filter(q => appState.answers[q.id] !== undefined);
+  return [...shuffle(undone), ...shuffle(done)];
+}
+
 function shuffle(arr) {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {
@@ -3868,6 +4025,24 @@ initSync();
     <div class="modal-actions">
       <button class="btn" onclick="closeModal('editModal')">取消</button>
       <button class="btn primary" onclick="saveQuestionEdit()">💾 保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 单题 AI 解析 / 追问 -->
+<div class="modal-overlay" id="aiModal">
+  <div class="modal" style="max-width:680px">
+    <h2>🤖 AI 解析 / 追问
+      <button class="modal-close" onclick="closeModal('aiModal')">✕</button>
+    </h2>
+    <div class="ai-chat-log" id="aiChatLog"></div>
+    <div class="form-row" style="margin-top:10px">
+      <input type="text" id="aiChatInput" placeholder="继续追问，例如：换个方法讲讲 / 这类题的通用思路是什么？" onkeydown="if(event.key==='Enter')aiSend(true)">
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="aiSend(true)">📤 发送追问</button>
+      <button class="btn primary" id="aiSaveBtn" style="display:none" onclick="aiSaveToBank()">💾 存回题库</button>
+      <button class="btn" onclick="closeModal('aiModal')">关闭</button>
     </div>
   </div>
 </div>

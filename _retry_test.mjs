@@ -13,6 +13,7 @@ const grab = (name) => {
 
 const els = {};
 const mkEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });
+globalThis.window = globalThis;
 globalThis.document = {
   getElementById: (id) => els[id] || (els[id] = mkEl()),
   createElement: () => ({
@@ -55,6 +56,7 @@ ${grab('escapeHtml')}
 ${grab('getQuestionSource')}
 ${grab('inExamSession')}
 ${grab('isMulti')}
+${grab('renderRich')}
 ${grab('needShuffleOptions')}
 ${grab('getOptionOrder')}
 ${grab('getAllWrongQuestions')}

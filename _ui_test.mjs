@@ -20,6 +20,7 @@ const check = (name, cond, detail) => {
   else { fail++; console.log('FAIL ' + name + (detail ? '  [' + detail + ']' : '')); }
 };
 const block = (name, detail) => { blocked.push(name + ': ' + detail); console.log('BLOCKED ' + name + '  [' + detail + ']'); };
+const blockK = block;
 
 const proc = spawn(exe, [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
@@ -401,6 +402,7 @@ check('打乱：考试选项为全排列且顺序稳定', ord.length === 4 && ne
 await evalJs("document.querySelector('[onclick=\"submitExam()\"]').click()");
 await sleep(300);
 check('考试：交卷退出答题卡', await evalJs("!!document.querySelector('.exam-score')") === true);
+check('考试：结果页分组得分汇总', ((await bodyText()) || '').includes('分组得分'));
 await evalJs("settings.shuffleExam = false");
 
 // ===== 14e. Excel / PDF 导入（本地提取 + 本地解析） =====
@@ -419,6 +421,54 @@ await sleep(800);
 check('PDF 导入：文字层解析出 2 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 2 题'), ((await evalJs("document.getElementById('previewBox').innerText")) || '').slice(0, 60));
 await shot('20-pdf-import.png');
 await evalJs("closeModal('uploadModal')");
+
+// ===== 15b. 公式渲染（KaTeX 按需真实加载） =====
+await evalJs("openEditModal()");
+await evalJs("document.getElementById('editType').value = 'single'; onEditTypeChange()");
+await evalJs("document.getElementById('editQuestion').value = '【测试】当 $x^2+1=5$ 时，$x$ 等于多少？'");
+await evalJs("document.getElementById('editOptions').value = ['2','-2','4','±2'].join(String.fromCharCode(10))");
+await evalJs("document.getElementById('editAnswer').value = 'D'");
+await evalJs("saveQuestionEdit()");
+await sleep(300);
+await evalJs("settings.mathRender = true; ensureKatex()");
+let mathReady = false;
+for (let i = 0; i < 20 && !mathReady; i++) { await sleep(1000); mathReady = (await evalJs("!!window.__katexReady")) === true; }
+if (mathReady) {
+  await evalJs("currentIndex = currentQuestions.findIndex(q => q.question.includes('x^2')); renderQuestion()");
+  await sleep(300);
+  check('公式渲染：KaTeX 加载并渲染 .katex', await evalJs("!!document.querySelector('.katex')") === true);
+  await shot('21-math.png');
+} else {
+  blockK('公式渲染（KaTeX CDN 加载）', '20 秒未就绪');
+}
+
+// ===== 15c. AI 单题解析 / 追问 / 存回（真实 LLM） =====
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.question.includes('诗仙')); renderQuestion()");
+await sleep(200);
+await evalJs("document.querySelector('[onclick=\"openAiModal()\"]').click()");
+let aiDone = false;
+for (let i = 0; i < 45 && !aiDone; i++) { await sleep(2000); aiDone = (await evalJs("!document.getElementById('aiPending') && document.querySelectorAll('#aiChatLog .ai-bubble.assistant').length >= 1")) === true; }
+const aiErr = await evalJs("(document.querySelector('#aiChatLog .ai-bubble.assistant') || {}).innerText || ''");
+if ((aiErr || '').includes('AI 请求失败')) {
+  blockK('AI 单题解析', aiErr.slice(0, 80));
+} else {
+  check('AI 解析：生成讲解', aiDone === true && (aiErr || '').length > 10);
+  await evalJs("document.getElementById('aiChatInput').value = '用一句话总结'; aiSend(true)");
+  let aiDone2 = false;
+  for (let i = 0; i < 45 && !aiDone2; i++) { await sleep(2000); aiDone2 = (await evalJs("!document.getElementById('aiPending') && document.querySelectorAll('#aiChatLog .ai-bubble.assistant').length >= 2")) === true; }
+  check('AI 解析：追问得到回复', aiDone2 === true);
+  await shot('22-ai-chat.png');
+  await evalJs("aiSaveToBank()");
+  await sleep(300);
+  check('AI 解析：讲解存回题库', (await evalJs("(function(){ const q = allSections.flatMap(s => s.questions).find(q => q.question.includes('诗仙')); return q ? q.explanation.includes('【AI 讲解】') : false; })()")) === true);
+}
+await evalJs("closeModal('aiModal')");
+
+// ===== 15d. 随机优先未做题（UI） =====
+await evalJs("setPracticeMode('random')");
+await sleep(300);
+const undoneCnt = await evalJs("allSections.flatMap(s => s.questions).filter(q => appState.answers[q.id] === undefined).length");
+check('随机优先：未做题全部排在前面', (await evalJs("currentQuestions.slice(0, " + undoneCnt + ").every(q => appState.answers[q.id] === undefined)")) === true, 'undone=' + undoneCnt);
 
 // ===== 15. 主题 / 侧栏 / 移动端 =====
 await evalJs('toggleTheme()');

@@ -12,6 +12,7 @@ const grab = (name) => {
 };
 
 const els = {};
+globalThis.window = globalThis;
 globalThis.document = {
   getElementById: (id) => els[id] || (els[id] = { innerHTML: '' }),
   createElement: () => ({
@@ -53,6 +54,7 @@ ${grab('escapeHtml')}
 ${grab('getQuestionSource')}
 ${grab('inExamSession')}
 ${grab('isMulti')}
+${grab('renderRich')}
 ${grab('needShuffleOptions')}
 ${grab('getOptionOrder')}
 ${grab('judgeAnswer')}
@@ -73,6 +75,7 @@ const obj1 = { id: 'bank_e_q0', question: '1 + 1 等于几？', options: ['一',
 const obj2 = { id: 'bank_e_q1', question: '下列哪座城市是法国首都？', options: ['巴黎', '伦敦', '柏林'], answer: 0, explanation: '巴黎' };
 const subj = { id: 'bank_e_q2', question: '简述题：请说明光合作用。', options: [], answer: -1, explanation: '参考答案要点' };
 const obj3 = { id: 'bank_e_q3', question: '水的化学式是什么？', options: ['CO2', 'O2', 'H2O'], answer: 2, explanation: 'H2O' };
+globalThis.allSections = [];
 globalThis.currentQuestions = [obj1, obj2, subj, obj3];
 
 const view = () => els.questionContent.innerHTML;
