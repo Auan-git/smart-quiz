@@ -17,6 +17,7 @@ globalThis.window = globalThis;
 globalThis.document = {
   getElementById: (id) => els[id] || (els[id] = mkEl()),
   createElement: () => ({ _t: '', set textContent(v) { this._t = v == null ? '' : String(v); }, get innerHTML() { return this._t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }, classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, appendChild() {} }),
+  documentElement: { getAttribute: () => null, setAttribute() {}, removeAttribute() {} },
   head: { appendChild() {} }
 };
 globalThis.appState = { answers: {}, correct: {}, starred: {}, drafts: {}, examHistory: [] };
@@ -44,6 +45,12 @@ globalThis.stopExam = () => {};
 globalThis.toast = () => {};
 globalThis.closeModal = () => {};
 globalThis.persistBanks = () => { globalThis.pb = (globalThis.pb || 0) + 1; };
+globalThis.bankStore = { banks: [] };
+globalThis.switchBank = () => {};
+globalThis.renderBankSelect = () => {};
+globalThis.updateModeTabs = () => {};
+globalThis.saveJSON = () => {};
+globalThis.SETTINGS_KEY = 'quiz_settings_v2';
 
 const code = `
 ${grab('escapeHtml')}
@@ -55,7 +62,14 @@ ${grab('shuffle')}
 ${grab('shufflePreferUndone')}
 ${grab('submitExam')}
 ${grab('aiSaveToBank')}
-globalThis.__api = { renderRich, shufflePreferUndone, submitExam, aiSaveToBank };
+${grab('buildSettingsPayload')}
+${grab('applySettingsPayload')}
+${grab('buildSyncPayload')}
+${grab('mergeMaps')}
+${grab('mergeHistory')}
+${grab('mergeBanks')}
+${grab('applySyncData')}
+globalThis.__api = { renderRich, shufflePreferUndone, submitExam, aiSaveToBank, buildSyncPayload, applySyncData, buildSettingsPayload, applySettingsPayload };
 `;
 eval(code);
 const api = globalThis.__api;
@@ -107,6 +121,19 @@ globalThis.pb = 0;
 api.aiSaveToBank();
 check('AI 存回：解析追加【AI 讲解】', q1.explanation.includes('【AI 讲解】') && q1.explanation.includes('这是一段讲解'), q1.explanation);
 check('AI 存回：持久化题库', globalThis.pb === 1);
+
+// ===== 5. 同步码携带 API 配置 =====
+globalThis.settings = { apiBase: 'https://x.example/v1', apiKey: 'LOCALKEY', model: 'm1', autoNext: true, shufflePractice: false, shuffleExam: false, mathRender: false };
+const payload = api.buildSyncPayload();
+check('同步载荷：携带 API 配置与偏好', !!payload.settings && payload.settings.apiKey === 'LOCALKEY' && payload.settings.model === 'm1' && payload.settings.autoNext === true);
+const remote = { v: 1, updatedAt: Date.now() + 1000, state: { answers: {}, correct: {}, starred: {}, theme: 'light', currentBankId: '', examHistory: [] }, settings: { apiBase: 'https://y.example/v1', apiKey: 'REMOTEKEY', model: 'm2', autoNext: false, shufflePractice: true, shuffleExam: true, mathRender: true }, banks: [] };
+api.applySyncData(remote, true);
+check('同步恢复：API 配置跟随云端', settings.apiKey === 'REMOTEKEY' && settings.model === 'm2' && settings.apiBase === 'https://y.example/v1', JSON.stringify(settings));
+check('同步恢复：偏好开关跟随云端', settings.autoNext === false && settings.shufflePractice === true && settings.mathRender === true);
+globalThis.settings.apiKey = 'KEEPME';
+const remoteOld = { v: 1, updatedAt: Date.now() + 2000, state: { answers: {}, correct: {}, starred: {}, theme: 'light', currentBankId: '', examHistory: [] }, banks: [] };
+api.applySyncData(remoteOld, true);
+check('同步恢复：旧版云端无 settings 时保留本地配置', settings.apiKey === 'KEEPME');
 
 console.log(`\n结果：${pass} 通过，${fail} 失败`);
 process.exit(fail ? 1 : 0);

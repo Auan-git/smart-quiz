@@ -2429,7 +2429,8 @@ function exportAllBackup() {
     version: 1,
     exportedAt: new Date().toISOString(),
     banks: bankStore.banks.filter(b => !b.builtin),
-    state: appState
+    state: appState,
+    settings: buildSettingsPayload()
   };
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
@@ -2462,6 +2463,7 @@ async function importAllBackup(file) {
       }
       appState.examHistory = mergeHistory(appState.examHistory || [], data.state.examHistory || [], false);
     }
+    applySettingsPayload(data.settings);   // 备份恢复连 API 配置一起还原
     persistBanks();
     persist();
     renderBankSelect();
@@ -2826,6 +2828,30 @@ async function supabaseFetch(pathname, opts) {
 }
 
 // ---- 载荷构建与合并 ----
+function buildSettingsPayload() {
+  return {
+    apiBase: settings.apiBase,
+    apiKey: settings.apiKey,
+    model: settings.model,
+    autoNext: settings.autoNext !== false,
+    shufflePractice: !!settings.shufflePractice,
+    shuffleExam: !!settings.shuffleExam,
+    mathRender: !!settings.mathRender
+  };
+}
+
+function applySettingsPayload(S) {
+  if (!S) return;
+  if (S.apiBase) settings.apiBase = S.apiBase;
+  if (S.apiKey) settings.apiKey = S.apiKey;
+  if (S.model) settings.model = S.model;
+  if (S.autoNext !== undefined) settings.autoNext = S.autoNext !== false;
+  if (S.shufflePractice !== undefined) settings.shufflePractice = !!S.shufflePractice;
+  if (S.shuffleExam !== undefined) settings.shuffleExam = !!S.shuffleExam;
+  if (S.mathRender !== undefined) settings.mathRender = !!S.mathRender;
+  saveJSON(SETTINGS_KEY, settings);
+}
+
 function buildSyncPayload() {
   return {
     v: 1,
@@ -2838,6 +2864,7 @@ function buildSyncPayload() {
       currentBankId: appState.currentBankId,
       examHistory: appState.examHistory || []
     },
+    settings: buildSettingsPayload(),   // API 配置与偏好随同步码端到端加密同步
     banks: bankStore.banks.filter(b => !b.builtin) // 内置题库随网站发布，不同步
   };
 }
@@ -2903,9 +2930,22 @@ function applySyncData(remote, followBank) {
     examHistory: mergeHistory(L.examHistory, R.examHistory, remoteWins)
   };
   const mergedBanks = mergeBanks(local.banks, remote.banks || [], remoteWins);
+  // API 配置与偏好：云端有值则跟随（同一人的另一台设备）
+  const LS = local.settings || {};
+  const RS = remote.settings || {};
+  const mergedSettings = {
+    apiBase: RS.apiBase || LS.apiBase,
+    apiKey: RS.apiKey || LS.apiKey,
+    model: RS.model || LS.model,
+    autoNext: RS.autoNext !== undefined ? RS.autoNext : LS.autoNext,
+    shufflePractice: RS.shufflePractice !== undefined ? RS.shufflePractice : LS.shufflePractice,
+    shuffleExam: RS.shuffleExam !== undefined ? RS.shuffleExam : LS.shuffleExam,
+    mathRender: RS.mathRender !== undefined ? RS.mathRender : LS.mathRender
+  };
 
   const changed = JSON.stringify(mergedState) !== JSON.stringify(L)
-    || JSON.stringify(mergedBanks) !== JSON.stringify(local.banks);
+    || JSON.stringify(mergedBanks) !== JSON.stringify(local.banks)
+    || JSON.stringify(mergedSettings) !== JSON.stringify(LS);
   if (!changed) return false;
 
   appState.answers = mergedState.answers;
@@ -2913,6 +2953,7 @@ function applySyncData(remote, followBank) {
   appState.starred = mergedState.starred;
   appState.examHistory = mergedState.examHistory;
   appState.theme = mergedState.theme;
+  applySettingsPayload(mergedSettings);   // API 配置随同步码走
 
   // 主题立即生效
   const wantDark = appState.theme === 'dark';
