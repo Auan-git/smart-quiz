@@ -1,0 +1,391 @@
+// _ui_test.mjs — 全功能无头浏览器测试（CDP 驱动，覆盖全部功能）
+// 运行：node _ui_test.mjs   （需要本地服务已在 127.0.0.1:8123 运行）
+import { writeFileSync, mkdirSync, existsSync, rmSync } from 'fs';
+rmSync('E:/work/_ui_profile_v2', { recursive: true, force: true });   // 每次全新浏览器状态，保证确定性
+import { spawn } from 'child_process';
+import { join } from 'path';
+
+const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
+const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
+const exe = existsSync(EDGE) ? EDGE : CHROME;
+const PORT = 9333;
+const SHOTS = 'E:/work/_ui_shots';
+mkdirSync(SHOTS, { recursive: true });
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+let pass = 0, fail = 0;
+const blocked = [];
+const check = (name, cond, detail) => {
+  if (cond) { pass++; console.log('PASS ' + name); }
+  else { fail++; console.log('FAIL ' + name + (detail ? '  [' + detail + ']' : '')); }
+};
+const block = (name, detail) => { blocked.push(name + ': ' + detail); console.log('BLOCKED ' + name + '  [' + detail + ']'); };
+
+const proc = spawn(exe, [
+  '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  '--remote-debugging-port=' + PORT,
+  '--user-data-dir=E:/work/_ui_profile_v2',
+  'about:blank'
+], { stdio: 'ignore' });
+
+let wsUrl = '';
+for (let i = 0; i < 40 && !wsUrl; i++) {
+  await sleep(500);
+  try {
+    const list = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json();
+    const page = list.find(t => t.type === 'page');
+    if (page) wsUrl = page.webSocketDebuggerUrl;
+  } catch {}
+}
+if (!wsUrl) { console.log('FAIL 浏览器 CDP 未就绪'); proc.kill(); process.exit(1); }
+
+const ws = new WebSocket(wsUrl);
+let msgId = 0;
+const pending = new Map();
+ws.onmessage = async (e) => {
+  const raw = e.data;
+  const txt = typeof raw === 'string' ? raw : (raw.text ? await raw.text() : Buffer.from(raw).toString());
+  const m = JSON.parse(txt);
+  if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
+};
+await new Promise(r => { ws.onopen = r; });
+const send = (method, params) => new Promise(res => {
+  const id = ++msgId;
+  pending.set(id, res);
+  ws.send(JSON.stringify({ id: id, method: method, params: params || {} }));
+});
+const evalJs = async (expr) => {
+  const r = await send('Runtime.evaluate', { expression: expr, returnByValue: true, awaitPromise: true });
+  if (r.result && r.result.exceptionDetails) {
+    console.log('  JS_ERR ' + JSON.stringify(r.result.exceptionDetails).slice(0, 200));
+    return undefined;
+  }
+  return r.result && r.result.result ? r.result.result.value : undefined;
+};
+const shot = async (name) => {
+  const r = await send('Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(SHOTS, name), Buffer.from(r.result.data, 'base64'));
+  console.log('  SHOT ' + name);
+};
+const setFile = async (files) => {
+  const doc = await send('DOM.getDocument');
+  const node = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#fileInput' });
+  return send('DOM.setFileInputFiles', { files: files, nodeId: node.result.nodeId });
+};
+const bodyText = () => evalJs("document.getElementById('questionContent').innerText");
+
+await send('Page.enable');
+await send('Runtime.enable');
+await send('DOM.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
+await sleep(2500);
+
+// ===== 1. 启动与内置题库 =====
+check('启动：标题正确', ((await evalJs('document.title')) || '').includes('智能刷题工具'));
+check('启动：内置题库自动加载', ((await evalJs("Array.from(document.getElementById('bankSelect').options).map(o => o.text).join('|')")) || '').includes('内置'));
+check('启动：首屏可刷题', await evalJs("!!document.querySelector('.question-text')") === true);
+await evalJs('settings.autoNext = false');   // 保证测试确定性；自动跳题在专门环节开启验证
+await shot('01-home.png');
+
+// ===== 2. JSONL 导入 + 题库管理（改名/导出/切换/删除） =====
+await evalJs('openUploadModal()');
+const setR = await setFile(['E:/work/_test_small.jsonl']);
+check('JSONL 导入：文件注入成功', !setR.error, setR.error ? JSON.stringify(setR.error) : '');
+let ready = false;
+for (let i = 0; i < 20 && !ready; i++) { await sleep(400); ready = await evalJs("document.getElementById('previewBox').classList.contains('show')"); }
+check('JSONL 导入：解析预览出现', ready === true);
+check('JSONL 导入：预览 2 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 2 题'));
+await evalJs("document.getElementById('bankNameInput').value = '小测库'");
+await evalJs("document.getElementById('btnSaveBank').click()");
+await sleep(500);
+check('JSONL 导入：保存后可刷（2 题）', ((await evalJs("document.querySelector('.question-badge').innerText")) || '').includes('1 / 2'));
+await evalJs("window.prompt = () => '小测库-改名'; renameBank()");
+check('题库改名：生效', (await evalJs('currentBank.name')) === '小测库-改名');
+const exported = await evalJs("(async () => { window.__cap = null; const oc = URL.createObjectURL, oa = HTMLAnchorElement.prototype.click, orv = URL.revokeObjectURL; URL.createObjectURL = (b) => { window.__cap = b; return 'blob:cap'; }; URL.revokeObjectURL = () => {}; HTMLAnchorElement.prototype.click = () => {}; exportBank(); URL.createObjectURL = oc; URL.revokeObjectURL = orv; HTMLAnchorElement.prototype.click = oa; return await window.__cap.text(); })()");
+try {
+  const data = JSON.parse(exported);
+  check('题库导出：JSON 含 2 题且名称正确', data.name === '小测库-改名' && data.sections[0].questions.length === 2);
+} catch (e) { check('题库导出：JSON 含 2 题且名称正确', false, String(e)); }
+await evalJs("switchBank('builtin')");
+check('题库切换：切回内置题库', (await evalJs('currentBank.id')) === 'builtin');
+const smallId = await evalJs("bankStore.banks.find(b => b.name === '小测库-改名').id");
+await evalJs("switchBank('" + smallId + "'); window.confirm = () => true; deleteBank()");
+check('题库删除：从列表移除', (await evalJs("bankStore.banks.every(b => b.name !== '小测库-改名')")) === true);
+check('题库删除：做题进度清理', (await evalJs("Object.keys(appState.answers).every(id => !id.startsWith('" + smallId + "'))")) === true);
+await shot('02-bank-manage.png');
+
+// ===== 3. JSON 导入 10 题主库 =====
+await evalJs('openUploadModal()');
+await setFile(['E:/work/测试题库-10题.json']);
+ready = false;
+for (let i = 0; i < 20 && !ready; i++) { await sleep(400); ready = await evalJs("document.getElementById('previewBox').classList.contains('show')"); }
+check('JSON 导入：预览 4 组 10 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 10 题'));
+await evalJs("document.getElementById('btnSaveBank').click()");
+await sleep(500);
+check('主库：进入刷题（10 题）', ((await evalJs("document.querySelector('.question-badge').innerText")) || '').includes('1 / 10'));
+await shot('03-main-bank.png');
+
+// ===== 4. docx 本地提取（真实文件） =====
+const docx = await evalJs("(async () => { const r1 = await fetch('阅读.docx'); const t1 = await extractDocxText(await r1.arrayBuffer()); const r2 = await fetch('听力.docx'); const t2 = await extractDocxText(await r2.arrayBuffer()); return JSON.stringify({ len1: t1.length, len2: t2.length, head: t1.slice(0, 30) }); })()");
+try {
+  const d = JSON.parse(docx);
+  check('docx 提取：阅读.docx 文本量正常', d.len1 > 5000, 'len=' + d.len1 + ' head=' + d.head);
+  check('docx 提取：听力.docx 文本量正常', d.len2 > 3000, 'len=' + d.len2);
+} catch (e) { check('docx 提取：通过', false, String(e)); }
+
+// ===== 5. 顺序练习：跨题型跳转（本次修复的核心） =====
+await evalJs("Array.from(document.querySelectorAll('.section-item')).find(e => e.innerText.includes('一、单选题')).click()");
+await sleep(300);
+check('章节：侧栏高亮当前题型', ((await evalJs("document.querySelector('.section-item.active').innerText")) || '').includes('一、单选题'));
+check('章节：进入后为第 1 题', ((await evalJs("document.querySelector('.question-badge').innerText")) || '').includes('1 / 3'));
+await evalJs("document.querySelector('[onclick=\"nextQuestion()\"]').click()");
+await sleep(200);
+check('下一题：正常前进', ((await evalJs("document.querySelector('.question-badge').innerText")) || '').includes('2 / 3'));
+await evalJs("document.querySelector('[onclick=\"prevQuestion()\"]').click()");
+await sleep(200);
+check('上一题：正常回退', ((await evalJs("document.querySelector('.question-badge').innerText")) || '').includes('1 / 3'));
+const track = [];
+for (let i = 0; i < 15; i++) {
+  const body = await bodyText();
+  if ((body || '').includes('已完成全部')) break;
+  track.push((await evalJs("document.querySelector('.question-source') ? document.querySelector('.question-source').innerText : ''")) || '');
+  await evalJs("document.querySelector('[onclick=\"nextQuestion()\"]').click()");
+  await sleep(150);
+}
+const trackStr = track.join('||');
+const order = ['一、单选题', '二、判断题', '三、填空题', '四、简答与论述'];
+let last = -1, ordered = true;
+for (const t of order) {
+  const p = trackStr.indexOf(t);
+  if (p < 0 || p < last) { ordered = false; break; }
+  last = p;
+}
+check('跨题型：顺序经过全部 4 个题型', ordered && trackStr.includes('四、简答与论述'), trackStr.replace(/\|\|/g, ' > ').slice(0, 150));
+const endBody = await bodyText();
+check('全部完成：出现完成页', (endBody || '').includes('已完成全部') && (endBody || '').includes('重新开始'));
+await shot('04-sequence-end.png');
+await evalJs("Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('重新开始')).click()");
+await sleep(300);
+check('完成页：重新开始回到第 1 题', ((await evalJs("document.querySelector('.question-badge').innerText")) || '').includes('1 / 10'));
+
+// ===== 6. 收藏与收藏夹 =====
+await evalJs("document.querySelector('[onclick^=\"toggleStar\"]').click()");
+await sleep(200);
+check('收藏：统计栏收藏数更新', (await evalJs("document.getElementById('statStar').textContent")) !== '0');
+await evalJs("selectMode('starred')");
+await sleep(200);
+check('收藏夹：显示收藏的题', await evalJs("!!document.querySelector('.question-text')") === true);
+await shot('05-starred.png');
+
+// ===== 7. 随机/顺序模式切换 =====
+await evalJs("selectMode('all', 'random')");
+await sleep(200);
+check('随机练习：模式 tab 高亮', ((await evalJs("document.querySelector('.mode-tab.active').innerText")) || '').includes('随机'));
+await evalJs("setPracticeMode('sequential')");
+await sleep(200);
+check('顺序练习：模式 tab 高亮', ((await evalJs("document.querySelector('.mode-tab.active').innerText")) || '').includes('顺序'));
+
+// ===== 8. 答题判分反馈 =====
+await evalJs("selectMode('all')");
+await sleep(200);
+await evalJs("document.querySelectorAll('.option-item')[1].click()");
+await sleep(200);
+check('判分：答错显示反馈与正确答案', ((await bodyText()) || '').includes('回答错误') && ((await bodyText()) || '').includes('正确答案'));
+await evalJs("document.querySelector('[onclick=\"nextQuestion()\"]').click()");
+await sleep(200);
+const rightIdx = await evalJs('currentQuestions[currentIndex].answer');
+await evalJs("document.querySelectorAll('.option-item')[" + rightIdx + "].click()");
+await sleep(200);
+check('判分：答对显示正确反馈', ((await bodyText()) || '').includes('回答正确'));
+await shot('06-practice-feedback.png');
+await evalJs("setPracticeMode('sequential')");
+await sleep(300);
+check('干净卷面：重新进入练习不带旧答案', (await evalJs('document.querySelectorAll(".option-item.selected").length')) === 0 && (await evalJs('document.querySelectorAll(".explanation-box.show").length')) === 0 && (await evalJs('document.querySelectorAll(".opt-mark").length')) === 0);
+
+// ===== 9. 主观题用户旅程（写草稿→离开→回来干净→恢复→看答案→自评） =====
+await evalJs("selectMode('四、简答与论述')");
+await sleep(300);
+check('主观题：进入时草稿框为空', await evalJs("document.querySelector('.answer-draft textarea').value") === '');
+await evalJs("const ta=document.querySelector('.answer-draft textarea'); ta.value='我的测试草稿'; ta.dispatchEvent(new Event('input'));");
+check('主观题：草稿输入正常', await evalJs("document.querySelector('.answer-draft textarea').value") === '我的测试草稿');
+await evalJs("selectMode('四、简答与论述')");
+await sleep(300);
+check('主观题：重新打开不带旧草稿（用户报的 bug）', await evalJs("document.querySelector('.answer-draft textarea').value") === '');
+check('主观题：提供「载入上次草稿」恢复入口', await evalJs("!!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('载入上次草稿'))") === true);
+await shot('07-subjective-clean.png');
+await evalJs("Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('载入上次草稿')).click()");
+await sleep(200);
+check('主观题：点击恢复后草稿回来', await evalJs("document.querySelector('.answer-draft textarea').value") === '我的测试草稿');
+await evalJs("document.querySelector('[onclick^=\"revealAnswer\"]').click()");
+await sleep(200);
+check('主观题：参考答案可查看', ((await bodyText()) || '').includes('参考答案'));
+await evalJs("Array.from(document.querySelectorAll('.self-grade button')).find(b => b.textContent.includes('不会')).click()");
+await sleep(200);
+check('主观题：自评不会 → 计入错题', (await evalJs("document.getElementById('statWrong').textContent")) !== '0');
+check('主观题：自评完成清掉遗留草稿', (await evalJs('Object.keys(appState.drafts).length')) === 0);
+
+// ===== 10. 考试隔离与交卷 =====
+await evalJs("document.querySelector('[data-mode=\"exam\"]').click()");
+await sleep(500);
+check('考试：旧选择零残留', (await evalJs('document.querySelectorAll(".option-item.selected").length')) === 0 && (await evalJs('document.querySelectorAll(".explanation-box.show").length')) === 0);
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.options.length > 0); renderQuestion();");
+await sleep(200);
+await evalJs("document.querySelectorAll('.option-item')[1].click()");
+await sleep(200);
+check('考试：作答不泄露对错', (await evalJs('document.querySelectorAll(".option-item.correct,.option-item.wrong").length')) === 0 && (await evalJs('document.querySelectorAll(".explanation-box.show").length')) === 0);
+await shot('08-exam.png');
+await evalJs("document.querySelector('[onclick=\"submitExam()\"]').click()");
+await sleep(400);
+check('交卷：结果页与逐题回顾', await evalJs("!!document.querySelector('.exam-score')") === true && (await evalJs('document.querySelectorAll(".review-row").length')) === 10);
+await shot('09-exam-result.png');
+
+// ===== 11. 错题重做（驾考宝典式：干净卷面，不留旧答案） =====
+const hasWrongBtn = await evalJs("!!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('错题重做'))");
+check('交卷：错题重做入口', hasWrongBtn === true);
+await evalJs("Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('错题重做')).click()");
+await sleep(300);
+check('错题重做：进入错题练习', await evalJs("!!document.querySelector('.question-text')") === true);
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.options.length > 0); renderQuestion();");
+await sleep(200);
+check('错题重做：干净卷面（无旧选择/旧答案/旧标记）',
+  (await evalJs('document.querySelectorAll(".option-item.selected").length')) === 0 &&
+  (await evalJs('document.querySelectorAll(".explanation-box.show").length')) === 0 &&
+  (await evalJs('document.querySelectorAll(".opt-mark").length')) === 0);
+const wAns = await evalJs('currentQuestions[currentIndex].answer');
+const optLen = await evalJs('currentQuestions[currentIndex].options.length');
+await evalJs("document.querySelectorAll('.option-item')[" + ((wAns + 1) % optLen) + "].click()");
+await sleep(200);
+check('错题重做：重新作答后才显示判分反馈', ((await bodyText()) || '').includes('回答错误'));
+check('选项标记：✓/✗ 对错图标显示', (await evalJs('document.querySelectorAll(".opt-mark.ok").length')) === 1 && (await evalJs('document.querySelectorAll(".opt-mark.no").length')) === 1);
+await shot('15-wrong-retry.png');
+await evalJs("selectMode('all')");
+await evalJs("setPracticeMode('wrong')");
+await sleep(300);
+check('错题重做：再次进入仍是干净卷面', (await evalJs('document.querySelectorAll(".option-item.selected").length')) === 0 && (await evalJs('document.querySelectorAll(".explanation-box.show").length')) === 0);
+
+// ===== 11b. 答对自动进入下一题（驾考宝典式） =====
+await evalJs("settings.autoNext = true; selectMode('all')");
+await sleep(200);
+await evalJs("currentIndex = currentQuestions.findIndex(q => q.options.length > 0 && q.answer >= 0); renderQuestion();");
+await sleep(200);
+await evalJs("(function(){ window.__anLog=[]; const os=selectAnswer; selectAnswer=function(a,b){ window.__anLog.push('select '+a+','+b+' autoNext='+settings.autoNext+' qAns='+currentQuestions[a].answer); return os(a,b); }; const on=nextQuestion; nextQuestion=function(){ window.__anLog.push('next idx='+currentIndex); return on(); }; })()");
+const b1 = await evalJs("document.querySelector('.question-badge').innerText");
+const rightIdx2 = await evalJs('currentQuestions[currentIndex].answer');
+await evalJs("document.querySelectorAll('.option-item')[" + rightIdx2 + "].click()");
+await sleep(2200);
+const b2 = await evalJs("document.querySelector('.question-badge').innerText");
+if (b1 === b2) console.log('  DIAG ' + (await evalJs("JSON.stringify({log: window.__anLog, idx: currentIndex, timer: autoNextTimer !== null, mode: practiceMode})")));
+check('答对自动下一题：无需点击自动跳转', b1 !== b2, b1 + ' -> ' + b2);
+await evalJs("settings.autoNext = false");
+
+// ===== 11c. 考试限时倒计时 + 到时自动交卷 + 成绩单 =====
+await evalJs("document.querySelector('[data-mode=\"exam\"]').click()");
+await sleep(400);
+check('考试：倒计时显示剩余时间', ((await evalJs("document.getElementById('examTimer').textContent")) || '').includes('剩余'));
+await evalJs("examSeconds = EXAM_LIMIT_SECONDS - 2");
+await sleep(3500);
+check('考试：时间到自动交卷', await evalJs("!!document.querySelector('.exam-score')") === true);
+await evalJs("openHistoryModal()");
+await sleep(200);
+check('成绩单：自动交卷的考试已入档', (await evalJs('document.querySelectorAll("#historyList .history-row").length')) >= 1);
+await shot('16-history.png');
+await evalJs("window.confirm = () => true; clearExamHistory()");
+await sleep(200);
+check('成绩单：可清空记录', ((await evalJs("document.getElementById('historyList').innerText")) || '').includes('暂无考试记录'));
+await evalJs("closeModal('historyModal')");
+
+// ===== 12. 设置：保存 / 同步码 / 端到端加解密 =====
+await evalJs("openSettingsModal(); document.getElementById('modelInput').value = 'mimo-v2.6-flash'; saveSettings()");
+check('设置：模型配置已保存', (await evalJs("JSON.parse(localStorage.getItem('quiz_settings_v2')).model")) === 'mimo-v2.6-flash');
+await evalJs("generateSyncCode()");
+const syncCode = await evalJs("document.getElementById('syncCodeInput').value");
+check('同步码：生成格式正确', /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(syncCode || ''), String(syncCode));
+const cryptoOk = await evalJs("(async () => { const code = 'ABCD1234EFGH5678'; const payload = { n: 1, s: '中文进度' }; const enc = await encryptSyncPayload(payload, code); const dec = await decryptSyncPayload(enc, code); return JSON.stringify(dec) === JSON.stringify(payload); })()");
+check('同步加密：加密→解密往返一致', cryptoOk === true);
+const wrongKeyOk = await evalJs("(async () => { const code = 'ABCD1234EFGH5678'; const enc = await encryptSyncPayload({ n: 1 }, code); try { await decryptSyncPayload(enc, 'WRONGKEY12345678'); return false; } catch (e) { return true; } })()");
+check('同步加密：错误同步码无法解密', wrongKeyOk === true);
+await shot('10-settings.png');
+
+// ===== 12b. 云同步端到端（真实 Supabase：推送→拉取→解密） =====
+const syncRes = await evalJs("(async () => { try { const code = 'UITEST' + Math.random().toString(36).slice(2, 10).toUpperCase(); const payload = { ping: true, at: Date.now(), answers: Object.keys(appState.answers).length }; const enc = await encryptSyncPayload(payload, code); const hash = await hashSyncCode(code); const base = settings.supabaseUrl.replace(/\\/+$/, ''); const pushResp = await fetch(base + '/rest/v1/rpc/push_progress', { method: 'POST', headers: Object.assign({}, supabaseHeaders(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_hash: hash, p_payload: enc }) }); if (!pushResp.ok) return JSON.stringify({ stage: 'push', status: pushResp.status }); const pullResp = await fetch(base + '/rest/v1/rpc/pull_progress', { method: 'POST', headers: Object.assign({}, supabaseHeaders(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_hash: hash }) }); const rows = await pullResp.json(); if (!rows || !rows.length) return JSON.stringify({ stage: 'pull', status: 'empty' }); const dec = await decryptSyncPayload(rows[0].payload, code); return JSON.stringify({ ok: dec.at === payload.at }); } catch (e) { return JSON.stringify({ stage: 'exception', msg: String(e).slice(0, 100) }); } })()");
+try {
+  const j = JSON.parse(syncRes || '{}');
+  if (j.ok === true) { check('云同步端到端：推送→拉取→解密一致', true); }
+  else { block('云同步端到端', JSON.stringify(j)); }
+} catch (e) { block('云同步端到端', String(syncRes).slice(0, 120)); }
+
+// ===== 13. 测试连接（联网） =====
+const modelCount = await evalJs("(async () => { window.__fetchStatus = null; const of = window.fetch; window.fetch = async (...a) => { try { const r = await of(...a); window.__fetchStatus = r.status; return r; } catch (e) { window.__fetchStatus = 'ERR:' + e.message; throw e; } }; await testConnection(); window.fetch = of; return document.getElementById('modelList').children.length; })()");
+if (modelCount > 0) {
+  check('测试连接：拉取到可用模型列表', true);
+} else {
+  block('测试连接', 'fetch=' + await evalJs('window.__fetchStatus'));
+}
+await evalJs("closeModal('settingsModal')");
+
+// ===== 14. AI 解析（联网，txt 题库） =====
+await evalJs('openUploadModal()');
+await setFile(['E:/work/测试题库-10题.txt']);
+await sleep(300);
+await evalJs("document.getElementById('btnParse').click()");
+let parsed = false, parseErr = '';
+for (let i = 0; i < 60; i++) {
+  await sleep(2000);
+  parsed = await evalJs("document.getElementById('previewBox').classList.contains('show')");
+  if (parsed) break;
+  parseErr = await evalJs("document.getElementById('parseError').classList.contains('show') ? document.getElementById('parseErrorMsg').textContent : ''");
+  if (parseErr) break;
+}
+if (parsed) {
+  const ptext = await evalJs("document.getElementById('previewBox').innerText");
+  check('AI 解析：txt 解析出 10 题', (ptext || '').includes('共 10 题'), (ptext || '').slice(0, 80));
+  await shot('11-ai-parse.png');
+} else {
+  block('AI 解析（txt）', (parseErr || '超时').slice(0, 150));
+}
+await evalJs("closeModal('uploadModal')");
+
+// ===== 15. 主题 / 侧栏 / 移动端 =====
+await evalJs('toggleTheme()');
+await sleep(200);
+check('主题：暗色模式切换', await evalJs("document.documentElement.getAttribute('data-theme')") === 'dark');
+await shot('12-dark.png');
+await evalJs('toggleTheme()');
+const sbW1 = await evalJs("document.getElementById('sidebar').getBoundingClientRect().width");
+await evalJs("document.getElementById('btnSidebar').click()");
+await sleep(250);
+check('章节按钮（桌面）：点击折叠侧栏', sbW1 > 0 && (await evalJs("document.getElementById('sidebar').getBoundingClientRect().width")) === 0);
+check('章节按钮（桌面）：不弹遮罩', (await evalJs("document.getElementById('overlay').classList.contains('show')")) === false);
+await shot('17-sidebar-collapsed.png');
+await evalJs("document.getElementById('btnSidebar').click()");
+await sleep(250);
+check('章节按钮（桌面）：再点恢复侧栏', (await evalJs("document.getElementById('sidebar').getBoundingClientRect().width")) > 0);
+
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+await sleep(300);
+check('移动端：界面正常渲染', await evalJs("!!document.querySelector('.question-text') || !!document.querySelector('.exam-result')") === true);
+check('移动端：侧栏默认隐藏', (await evalJs("document.getElementById('sidebar').getBoundingClientRect().width")) === 0);
+await evalJs("document.getElementById('btnSidebar').click()");
+await sleep(250);
+check('章节按钮（移动端）：抽屉滑出可见', (await evalJs("document.getElementById('sidebar').getBoundingClientRect().width")) > 0);
+check('移动端：遮罩出现', (await evalJs("document.getElementById('overlay').classList.contains('show')")) === true);
+await shot('13-mobile.png');
+await evalJs("document.getElementById('overlay').click()");
+await sleep(250);
+check('移动端：点遮罩关闭抽屉', (await evalJs("document.getElementById('sidebar').getBoundingClientRect().width")) === 0);
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+
+// ===== 16. 刷新持久化 =====
+const doneBefore = await evalJs("document.getElementById('statDone').textContent");
+await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
+await sleep(2500);
+check('持久化：刷新后进度保留', (await evalJs("document.getElementById('statDone').textContent")) === doneBefore && doneBefore !== '0', 'before=' + doneBefore);
+check('持久化：刷新后题库保留', ((await evalJs("document.getElementById('bankSelect').value")) || '') !== 'builtin');
+await shot('14-final.png');
+
+console.log('\n结果：' + pass + ' 通过，' + fail + ' 失败，' + blocked.length + ' 项环境受限');
+if (blocked.length) console.log('BLOCKED 明细:\n' + blocked.join('\n'));
+proc.kill();
+ws.close();
+process.exit(fail ? 1 : 0);

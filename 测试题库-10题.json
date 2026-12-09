@@ -1,0 +1,110 @@
+{
+  "name": "测试题库-10题",
+  "sections": [
+    {
+      "title": "一、单选题",
+      "type": "custom",
+      "questions": [
+        {
+          "question": "中国现存最早的一部诗歌总集是（ ）。",
+          "options": [
+            "《诗经》",
+            "《楚辞》",
+            "《论语》",
+            "《史记》"
+          ],
+          "answer": 0,
+          "explanation": "《诗经》收集了西周初年至春秋中叶的诗歌，共 305 篇，是中国最早的诗歌总集。"
+        },
+        {
+          "question": "被誉为“诗仙”的唐代诗人是（ ）。",
+          "options": [
+            "杜甫",
+            "李白",
+            "白居易",
+            "王维"
+          ],
+          "answer": 1,
+          "explanation": "李白，字太白，号青莲居士，风格豪放飘逸，被后世尊为“诗仙”；杜甫为“诗圣”。"
+        },
+        {
+          "question": "以下哪个不是 JavaScript 的原始数据类型（primitive）？（ ）。",
+          "options": [
+            "string",
+            "boolean",
+            "symbol",
+            "Array"
+          ],
+          "answer": 3,
+          "explanation": "JavaScript 的原始类型包括 string、number、boolean、null、undefined、symbol、bigint；Array 是对象类型。"
+        }
+      ]
+    },
+    {
+      "title": "二、判断题",
+      "type": "custom",
+      "questions": [
+        {
+          "question": "地球绕太阳公转一周的时间约为 365.25 天。",
+          "options": [
+            "正确",
+            "错误"
+          ],
+          "answer": 0,
+          "explanation": "公转周期约 365.25 天（365 天 5 小时 48 分），所以每四年有一个闰年补足。"
+        },
+        {
+          "question": "声音在真空中传播速度最快。",
+          "options": [
+            "正确",
+            "错误"
+          ],
+          "answer": 1,
+          "explanation": "声音的传播需要介质，真空不能传声；声音在固体中通常比在气体中传播更快。"
+        }
+      ]
+    },
+    {
+      "title": "三、填空题",
+      "type": "custom",
+      "questions": [
+        {
+          "question": "《红楼梦》的作者是______。",
+          "options": [],
+          "answer": -1,
+          "explanation": "曹雪芹。（通行说法：前八十回为曹雪芹所著，后四十回一般认为由高鹗整理续写）"
+        },
+        {
+          "question": "2 的 10 次方等于______。",
+          "options": [],
+          "answer": -1,
+          "explanation": "1024。"
+        }
+      ]
+    },
+    {
+      "title": "四、简答与论述",
+      "type": "custom",
+      "questions": [
+        {
+          "question": "简述光合作用的两个阶段及其主要产物。",
+          "options": [],
+          "answer": -1,
+          "explanation": "参考答案：\n① 光反应（类囊体膜上进行）：吸收光能，分解水释放氧气，产出 ATP 和 NADPH；\n② 暗反应 / 卡尔文循环（叶绿体基质中进行）：利用 ATP 和 NADPH 固定 CO₂，合成糖类等有机物。\n（两个阶段的联系：光反应为暗反应提供能量和还原剂）"
+        },
+        {
+          "question": "简述 HTTP 与 HTTPS 的主要区别。",
+          "options": [],
+          "answer": -1,
+          "explanation": "参考答案：\n① 安全性：HTTPS 在 HTTP 之上加入 TLS/SSL 加密，数据传输更安全；\n② 证书：HTTPS 需要 CA 颁发的数字证书验证服务器身份；\n③ 端口：HTTP 默认 80，HTTPS 默认 443；\n④ 性能：HTTPS 因握手和加解密有少量开销，但现代协议（HTTP/2、HTTP/3）下差距很小。"
+        },
+        {
+          "question": "论述题：有人认为“人工智能会大规模取代人类工作”，也有人认为“人工智能会创造更多新工作”。请结合实际，谈谈你的看法。",
+          "options": [],
+          "answer": -1,
+          "explanation": "参考答案要点（开放题，言之有理即可）：\n① 替代确实存在：重复性、规则明确的岗位（如流水线质检、基础客服、数据录入）被自动化的比例较高；\n② 创造同样存在：AI 催生新职业（提示词工程师、数据标注师、模型运维、AI 产品），并放大个人生产力；\n③ 更准确的图景是“替代任务，而非替代岗位”：多数工作是任务组合，AI 接管部分任务后岗位形态改变；\n④ 应对之策：终身学习、人机协作能力、创造力与复杂沟通等难以替代的技能；\n⑤ 结合实际举例（如医疗影像辅助诊断、法律文书初稿、编程助手），说明 AI 是工具而非简单替代。"
+        }
+      ]
+    }
+  ]
+}

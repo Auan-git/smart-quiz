@@ -127,6 +127,7 @@ body {
   overflow-y: auto;
   flex-shrink: 0;
 }
+.sidebar.collapsed { display: none; }   /* 桌面端「☰ 章节」折叠侧栏 */
 
 .sidebar-title {
   font-size: 13px;
@@ -358,6 +359,86 @@ body {
 }
 
 .explanation-box.show { display: block; }
+
+/* 主观题（填空/简答/论述）作答区 */
+.answer-draft { margin-top: 16px; }
+.answer-draft-label {
+  font-size: 13px;
+  color: var(--text-secondary);
+  margin-bottom: 6px;
+}
+.answer-draft-label span { margin-left: 8px; font-size: 12px; opacity: 0.75; }
+.answer-draft textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 12px 14px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+  transition: border-color var(--transition);
+}
+.answer-draft textarea:focus { outline: none; border-color: var(--primary); }
+
+.self-grade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.self-grade-status { font-size: 13px; color: var(--text-secondary); }
+
+/* 考试结果 · 逐题回顾 */
+.exam-review { margin-top: 28px; text-align: left; }
+.exam-review-title { font-weight: 700; margin-bottom: 10px; }
+.review-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  background: var(--card-bg);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid var(--border);
+  font-size: 13px;
+}
+.review-row.ok { border-left-color: var(--success); }
+.review-row.bad { border-left-color: var(--danger); }
+.review-no { font-weight: 700; flex-shrink: 0; }
+.review-tag { flex-shrink: 0; }
+.review-q { flex: 1 1 100%; white-space: pre-wrap; color: var(--text); }
+.review-ans { color: var(--text-secondary); }
+
+/* 驾考宝典式：选项对错标记 */
+.opt-mark { margin-left: auto; font-size: 18px; font-weight: 700; flex-shrink: 0; }
+.opt-mark.ok { color: var(--success); }
+.opt-mark.no { color: var(--danger); }
+
+/* 考试成绩单 */
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.history-score {
+  font-size: 26px;
+  font-weight: 800;
+  width: 56px;
+  text-align: center;
+  flex-shrink: 0;
+}
+.history-info { flex: 1; }
+.history-meta { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+
+.btn.success { background: rgba(82,196,26,0.08); border-color: var(--success); color: var(--success); }
+.btn.success:hover { border-color: var(--success); color: var(--success); opacity: 0.85; }
 
 /* Navigation */
 .question-nav {
@@ -744,9 +825,10 @@ body {
   </div>
   <div class="header-actions">
     <button class="btn small primary" onclick="openUploadModal()">⬆️ 上传题库</button>
+    <button class="btn small" onclick="openHistoryModal()">📊 成绩单</button>
     <button class="btn small" onclick="openSettingsModal()">⚙️ 设置</button>
     <button class="btn small" onclick="toggleTheme()" title="夜间模式">🌓</button>
-    <button class="btn small" id="btnSidebar" onclick="toggleSidebar()">☰ 章节</button>
+    <button class="btn small" id="btnSidebar" onclick="toggleSidebar()" title="显示 / 隐藏章节侧栏">☰ 章节</button>
   </div>
 </header>
 
@@ -852,7 +934,7 @@ body {
 
     <div class="form-row">
       <label>或直接粘贴题目文本</label>
-      <textarea id="pasteArea" rows="6" placeholder="1. 下列哪个是……&#10;A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四&#10;答案：A&#10;&#10;支持任意常见题库格式：选择题 / 判断题 / 填空题，带不带答案、带不带解析都可以。"></textarea>
+      <textarea id="pasteArea" rows="6" placeholder="1. 下列哪个是……&#10;A. 选项一&#10;B. 选项二&#10;C. 选项三&#10;D. 选项四&#10;答案：A&#10;&#10;支持任意常见题库格式：选择题 / 判断题 / 填空 / 简答论述大题，带不带答案、带不带解析都可以。"></textarea>
     </div>
 
     <div class="parse-progress" id="parseProgress">
@@ -911,6 +993,12 @@ body {
       <div class="form-hint">点击「测试连接」可自动拉取可用模型列表。解析题目建议用 mimo-v2.6-flash（快），或 mimo-v2.6-pro（准）。</div>
     </div>
 
+    <div class="form-row">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:14px">
+        <input type="checkbox" id="autoNextInput" style="width:auto"> ⏩ 答对自动进入下一题（考试中不生效）
+      </label>
+    </div>
+
     <div class="form-row" style="border-top:1px solid var(--border);padding-top:14px;margin-top:6px">
       <label style="font-size:14px;color:var(--text)">☁️ 进度同步（换设备继续刷题）</label>
       <div class="form-hint" style="margin-bottom:4px">进度用同步码加密后存到云端（服务器也看不到明文），配置后自动同步；换设备输入同一串码即可恢复。</div>
@@ -953,6 +1041,7 @@ const DEFAULT_SETTINGS = {
   apiBase: 'https://token-plan-cn.xiaomimimo.com/v1',
   apiKey: 'tp-REDACTED-REPLACE-WITH-YOUR-OWN-KEY',
   model: 'mimo-v2.6-flash',
+  autoNext: true,   // 驾考宝典式：答对自动进入下一题（可在设置中关闭；考试中不生效）
   supabaseUrl: 'https://flvododpgebzmbrwrqwx.supabase.co', // 进度同步云端（部署者配置一次，全班共用）
   supabaseAnonKey: 'sb_publishable_hJ0j76MC_vIjq1qJs6kG5w_ZIHK0PXe'
 };
@@ -981,9 +1070,10 @@ function persistBanks() { saveJSON(BANKS_KEY, bankStore); }
 // 练习状态
 function getDefaultState() {
   return {
-    answers: {},     // { questionId: userAnswerIndex }
+    answers: {},     // { questionId: userAnswerIndex | -2=主观题自评已作答 }
     correct: {},     // { questionId: true/false }
     starred: {},     // { questionId: true }
+    drafts: {},      // { questionId: 主观题草稿文本 }（仅本机保存，不参与云同步）
     theme: 'light',
     currentBankId: '',
     examHistory: [],
@@ -1008,9 +1098,21 @@ let currentQuestions = [];
 let currentIndex = 0;
 let examTimer = null;
 let examSeconds = 0;
+let examState = null;   // 考试会话 { answers:{}, submitted:false }：与练习进度隔离，交卷才合并
+const EXAM_LIMIT_SECONDS = 45 * 60;   // 模拟考试限时：倒计时结束自动交卷（驾考宝典式）
+let autoNextTimer = null;   // 答对自动跳下一题的延迟定时器
 let pendingSections = null;    // 解析完成待保存的题库
 let pendingRawFile = null;     // 上传的文件（供命名参考）
 let parsing = false;
+const revealedSet = new Set();   // 本次会话中已查看参考答案的主观题（仅内存，不持久化）
+const attemptAnswered = new Set();   // 本次练习中已作答的题：只展示本次反馈，重新进入练习一律干净卷面
+const draftMap = {};                 // 主观题草稿（本次练习的内存态）
+function startNewAttempt() {
+  // 新的一次练习：不展示任何历史作答（进度仍保存在 appState，仅不主动带出）
+  attemptAnswered.clear();
+  revealedSet.clear();
+  for (const k of Object.keys(draftMap)) delete draftMap[k];
+}
 
 // ============================================================
 // Toast
@@ -1049,7 +1151,7 @@ const PARSE_SYSTEM_PROMPT = `你是题目解析引擎。把用户提供的题库
 1. answer 是正确选项的下标：0=A, 1=B, 2=C, 3=D；无法判断答案时填 -1。
 2. options 是纯文本数组，不要带 "A." "B." 等字母前缀。
 3. 判断题 options 填 ["正确","错误"]（或 ["对","错"] 对应原文），answer 为 0 或 1。
-4. 填空题没有 options 时 options 填空数组 []，answer 填 -1，把答案写进 explanation。
+4. 填空题、简答题、论述题、计算题等没有选项的主观题：options 填空数组 []，answer 填 -1，把答案或参考答案写进 explanation，尽量分点、完整。
 5. 题干中保留原文语言，不要翻译。
 6. 若文本中含 "答案：X" / "Answer: X" / "【答案】X" 等，以它为准填 answer。
 7. 按试卷上的分组（如 Passage 1、Unit 3、一、单选题）划分 sections，title 用原文分组名；没有分组就放在 title 为 "题目" 的一个 section 里。
@@ -1654,6 +1756,7 @@ function deleteBank() {
       delete appState.answers[q.id];
       delete appState.correct[q.id];
       delete appState.starred[q.id];
+      if (appState.drafts) delete appState.drafts[q.id];
     }
   }
   persist();
@@ -1692,6 +1795,7 @@ function openSettingsModal() {
   document.getElementById('apiBaseInput').value = settings.apiBase;
   document.getElementById('apiKeyInput').value = settings.apiKey;
   document.getElementById('modelInput').value = settings.model;
+  document.getElementById('autoNextInput').checked = settings.autoNext !== false;
   document.getElementById('syncCodeInput').value = formatSyncCode(syncCfg.code || '');
   refreshSyncStatus();
   openModal('settingsModal');
@@ -1701,6 +1805,7 @@ function saveSettings() {
   settings.apiBase = document.getElementById('apiBaseInput').value.trim() || DEFAULT_SETTINGS.apiBase;
   settings.apiKey = document.getElementById('apiKeyInput').value.trim();
   settings.model = document.getElementById('modelInput').value.trim() || DEFAULT_SETTINGS.model;
+  settings.autoNext = document.getElementById('autoNextInput').checked;
   saveJSON(SETTINGS_KEY, settings);
 
   // 同步码：输入框有内容则更新（空则保留原值，清除要用「清除同步码」按钮）
@@ -2157,6 +2262,7 @@ function openUploadModal() {
 // ============================================================
 function loadQuestions() {
   ensureBuiltinBank();
+  pruneOrphanDrafts();   // 清理已删除/重导题目遗留的孤儿草稿
   if (bankStore.banks.length === 0) {
     renderBankSelect();
     renderSidebar();
@@ -2166,6 +2272,19 @@ function loadQuestions() {
   }
   const saved = bankStore.banks.find(b => b.id === appState.currentBankId);
   switchBank(saved ? saved.id : bankStore.banks[0].id);
+}
+
+function pruneOrphanDrafts() {
+  if (!appState.drafts) return;
+  const valid = new Set();
+  for (const b of bankStore.banks) {
+    for (const s of b.sections) {
+      for (const q of s.questions) valid.add(q.id);
+    }
+  }
+  for (const k of Object.keys(appState.drafts)) {
+    if (!valid.has(k)) delete appState.drafts[k];
+  }
 }
 
 function renderSidebar() {
@@ -2199,6 +2318,8 @@ function countDone(questions) {
 
 function selectMode(mode, newPracticeMode) {
   stopExam();
+  examState = null;
+  startNewAttempt();   // 新的一次练习：干净卷面
   currentMode = mode;
   currentIndex = 0;
 
@@ -2249,7 +2370,12 @@ function getAllStarredQuestions() {
 }
 
 function setPracticeMode(mode) {
+  if (mode === 'exam' && inExamSession() && Object.keys(examState.answers).length > 0 &&
+      !confirm('当前考试尚未交卷，确定放弃并重新开始一场新考试吗？')) {
+    return;
+  }
   stopExam();
+  startNewAttempt();
   practiceMode = mode;
   updateModeTabs();
 
@@ -2259,6 +2385,7 @@ function setPracticeMode(mode) {
     currentMode = 'exam';
     currentQuestions = shuffle([...all]).slice(0, Math.min(50, all.length));
     currentIndex = 0;
+    examState = { answers: {}, submitted: false };   // 全新会话：旧作答、旧对错都不带入
     startExam();
   } else if (mode === 'wrong') {
     selectMode('wrong');
@@ -2304,6 +2431,7 @@ function escapeHtml(text) {
 
 // ===== QUESTION RENDERING =====
 function renderQuestion() {
+  clearTimeout(autoNextTimer);   // 手动导航/切换时取消待触发的自动跳题
   const container = document.getElementById('questionContent');
 
   if (currentQuestions.length === 0) {
@@ -2328,11 +2456,77 @@ function renderQuestion() {
   }
 
   const q = currentQuestions[currentIndex];
-  const userAnswer = appState.answers[q.id];
+  const inExam = inExamSession();
+  const inAttempt = attemptAnswered.has(q.id);   // 本次练习作答过才展示反馈；重新打开题目一律干净卷面
+  const userAnswer = inExam ? examState.answers[q.id] : (inAttempt ? appState.answers[q.id] : undefined);
   const isAnswered = userAnswer !== undefined;
-  const isCorrect = appState.correct[q.id];
+  const isCorrect = (inExam || !inAttempt) ? undefined : appState.correct[q.id];
   const total = currentQuestions.length;
   const hasAnswer = q.answer >= 0 && q.answer < q.options.length;
+  const isSubjective = q.options.length === 0;   // 无选项题：填空 / 简答 / 论述等大题
+  const revealed = !inExam && revealedSet.has(q.id);
+
+  // 主观题：草稿作答 + 自评 + 参考答案；客观题：点选项作答（原逻辑）；考试中一律不显示对错与答案
+  const bodyHtml = isSubjective ? (inExam ? `
+    <div class="answer-draft">
+      <div class="answer-draft-label">✍️ 草稿<span>主观题不计分；交卷后可在练习模式对照参考答案自评</span></div>
+      <textarea placeholder="可在草稿区写下作答要点……" oninput="saveDraft('${q.id}', this.value)">${escapeHtml(draftMap[q.id] || '')}</textarea>
+    </div>
+  ` : `
+    <div class="answer-draft">
+      <div class="answer-draft-label">✍️ 我的作答 / 草稿<span>仅保存在本机，不会上传</span>${(appState.drafts && appState.drafts[q.id] && !draftMap[q.id] && !inAttempt) ? `<button class="btn small" onclick="restoreDraft('${q.id}')" style="margin-left:8px">📂 载入上次草稿</button>` : ''}</div>
+      <textarea placeholder="先自己作答或写下要点，再对照参考答案自评……" oninput="saveDraft('${q.id}', this.value)">${escapeHtml(draftMap[q.id] || '')}</textarea>
+    </div>
+    <div class="self-grade">
+      ${revealed ? '' : `<button class="btn primary" onclick="revealAnswer('${q.id}')">📖 显示参考答案</button>`}
+      <button class="btn ${isAnswered && isCorrect ? 'success' : ''}" onclick="selfGrade('${q.id}', true)">✅ 会了</button>
+      <button class="btn ${isAnswered && !isCorrect ? 'danger' : ''}" onclick="selfGrade('${q.id}', false)">❌ 不会</button>
+      ${isAnswered ? `<span class="self-grade-status">已自评：${isCorrect ? '✅ 会了' : '❌ 不会'}（可点上面按钮修改）</span>` : ''}
+    </div>
+    ${revealed ? `
+      <div class="explanation-box show">
+        📖 参考答案${q.explanation ? '\n' + escapeHtml(q.explanation) : '\n（本题未提供参考答案）'}
+      </div>
+    ` : ''}
+  `) : `
+    <div class="options-list">
+      ${q.options.map((opt, i) => {
+        let cls = 'option-item';
+        if (isAnswered && !inExam) {
+          if (hasAnswer && i === q.answer) {
+            cls += ' correct';
+          } else if (i === userAnswer && !isCorrect) {
+            cls += ' wrong';
+          }
+        }
+        if (userAnswer === i) cls += ' selected';
+        const mark = (isAnswered && !inExam && hasAnswer)
+          ? (i === q.answer ? '<span class="opt-mark ok">✓</span>' : (i === userAnswer ? '<span class="opt-mark no">✗</span>' : ''))
+          : '';
+        return `
+          <div class="${cls}" onclick="selectAnswer(${currentIndex}, ${i})">
+            <span class="option-letter">${String.fromCharCode(65+i)}</span>
+            <span style="white-space:pre-wrap">${escapeHtml(opt)}</span>
+            ${mark}
+          </div>`;
+      }).join('')}
+    </div>
+
+    ${!inExam && isAnswered && hasAnswer ? `
+      <div class="explanation-box show">
+        ${isCorrect ? '✅ 回答正确！' : '❌ 回答错误。'}
+        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
+        <br>📌 正确答案：${String.fromCharCode(65 + q.answer)}. ${escapeHtml(q.options[q.answer] || '')}
+      </div>
+    ` : ''}
+
+    ${!inExam && isAnswered && !hasAnswer ? `
+      <div class="explanation-box show">
+        ⚠️ 此题暂无标准答案。
+        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
+      </div>
+    ` : ''}
+  `;
 
   container.innerHTML = `
     <div class="question-header">
@@ -2345,39 +2539,7 @@ function renderQuestion() {
       </div>
     </div>
     <div class="question-text">${escapeHtml(q.question)}</div>
-    <div class="options-list">
-      ${q.options.map((opt, i) => {
-        let cls = 'option-item';
-        if (isAnswered) {
-          if (hasAnswer && i === q.answer) {
-            cls += ' correct';
-          } else if (i === userAnswer && !isCorrect) {
-            cls += ' wrong';
-          }
-        }
-        if (userAnswer === i) cls += ' selected';
-        return `
-          <div class="${cls}" onclick="selectAnswer(${currentIndex}, ${i})">
-            <span class="option-letter">${String.fromCharCode(65+i)}</span>
-            <span style="white-space:pre-wrap">${escapeHtml(opt)}</span>
-          </div>`;
-      }).join('')}
-    </div>
-
-    ${isAnswered && hasAnswer ? `
-      <div class="explanation-box show">
-        ${isCorrect ? '✅ 回答正确！' : '❌ 回答错误。'}
-        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
-        <br>📌 正确答案：${String.fromCharCode(65 + q.answer)}. ${escapeHtml(q.options[q.answer] || '')}
-      </div>
-    ` : ''}
-
-    ${isAnswered && !hasAnswer ? `
-      <div class="explanation-box show">
-        ⚠️ 此题暂无标准答案。
-        ${q.explanation ? '\n💡 ' + escapeHtml(q.explanation) : ''}
-      </div>
-    ` : ''}
+    ${bodyHtml}
 
     <div class="question-nav">
       <button class="btn" onclick="prevQuestion()" ${currentIndex === 0 ? 'disabled' : ''}>⬅ 上一题</button>
@@ -2390,14 +2552,14 @@ function renderQuestion() {
       <button class="btn" onclick="nextQuestion()">下一题 ➡</button>
     </div>
 
-    ${practiceMode === 'exam' ? `
+    ${inExam ? `
       <div style="text-align:center;margin-top:16px">
         <button class="btn danger" onclick="submitExam()">📝 交卷</button>
         <span class="exam-timer" id="examTimer" style="margin-left:16px"></span>
       </div>
     ` : ''}
   `;
-  if (practiceMode === 'exam') updateExamTimer();
+  if (inExam) updateExamTimer();
 }
 
 function getQuestionSource(q) {
@@ -2416,6 +2578,13 @@ function selectAnswer(qIndex, optionIndex) {
   const q = currentQuestions[qIndex];
   if (optionIndex < 0 || optionIndex >= q.options.length) return;
 
+  if (inExamSession()) {
+    examState.answers[q.id] = optionIndex;   // 考试中只记会话：不判对错、不写进度、不显示解析
+    renderQuestion();
+    return;
+  }
+
+  attemptAnswered.add(q.id);   // 本次练习已作答 → 展示本次判分反馈
   appState.answers[q.id] = optionIndex;
   appState.correct[q.id] = (q.answer >= 0) ? (optionIndex === q.answer) : true;
 
@@ -2423,6 +2592,12 @@ function selectAnswer(qIndex, optionIndex) {
   updateStats();
   renderSidebar();
   renderQuestion();
+
+  // 驾考宝典式：答对自动进入下一题（设置可关；考试中不自动跳）
+  if (settings.autoNext !== false && q.answer >= 0 && optionIndex === q.answer) {
+    clearTimeout(autoNextTimer);
+    autoNextTimer = setTimeout(() => { if (!inExamSession()) nextQuestion(); }, 800);
+  }
 }
 
 function prevQuestion() {
@@ -2436,6 +2611,37 @@ function nextQuestion() {
   if (currentIndex < currentQuestions.length - 1) {
     currentIndex++;
     renderQuestion();
+    return;
+  }
+  // 已到当前列表末尾
+  if (inExamSession()) return;   // 考试停在最后一题，等待交卷
+
+  // 顺序练习中，章节/题型做完自动进入下一个题型
+  if (practiceMode === 'sequential' && currentMode !== 'all' && currentMode !== 'wrong' && currentMode !== 'starred') {
+    const idx = allSections.findIndex(s => s.title === currentMode);
+    if (idx >= 0 && idx < allSections.length - 1) {
+      const nextSec = allSections[idx + 1];
+      currentMode = nextSec.title;
+      currentQuestions = [...nextSec.questions];
+      currentIndex = 0;
+      renderSidebar();
+      renderQuestion();
+      toast('已进入下一题型：' + nextSec.title);
+      return;
+    }
+    // 最后一个题型也做完：切到全库视图进入完成页（显示全库统计）
+    currentMode = 'all';
+    currentQuestions = allSections.flatMap(s => s.questions);
+    currentIndex = currentQuestions.length;
+    renderSidebar();
+    renderQuestion();
+    return;
+  }
+
+  // 其他模式做完当前列表 → 显示完成页（此前会卡在最后一题）
+  if (currentQuestions.length > 0) {
+    currentIndex = currentQuestions.length;
+    renderQuestion();
   }
 }
 
@@ -2447,7 +2653,43 @@ function toggleStar(qid, evt) {
   renderQuestion();
 }
 
+// ===== SUBJECTIVE HANDLING（填空 / 简答 / 论述等无选项大题） =====
+function saveDraft(qid, text) {
+  draftMap[qid] = text;
+  if (!appState.drafts) appState.drafts = {};
+  appState.drafts[qid] = text;
+  clearTimeout(saveDraft._timer);
+  saveDraft._timer = setTimeout(() => persist(), 600);
+}
+
+function restoreDraft(qid) {
+  draftMap[qid] = (appState.drafts && appState.drafts[qid]) || '';
+  renderQuestion();
+}
+
+function revealAnswer(qid) {
+  if (inExamSession()) return;   // 考试中不可查看参考答案
+  revealedSet.add(qid);
+  renderQuestion();
+}
+
+function selfGrade(qid, known) {
+  if (inExamSession()) return;   // 考试中不自评，交卷后在练习模式进行
+  attemptAnswered.add(qid);   // 本次练习已自评 → 展示本次自评状态
+  if (appState.drafts) delete appState.drafts[qid];   // 作答完成，清掉遗留草稿
+  appState.answers[qid] = -2;   // -2：主观题已作答（自评，非选项）
+  appState.correct[qid] = known;
+  persist();
+  updateStats();
+  renderSidebar();
+  renderQuestion();
+}
+
 // ===== EXAM MODE =====
+function inExamSession() {
+  return practiceMode === 'exam' && !!examState && !examState.submitted;
+}
+
 function startExam() {
   stopExam();
   examSeconds = 0;
@@ -2455,6 +2697,10 @@ function startExam() {
   examTimer = setInterval(() => {
     examSeconds++;
     updateExamTimer();
+    if (examSeconds >= EXAM_LIMIT_SECONDS && inExamSession()) {
+      toast('⏱ 考试时间到，已自动交卷');
+      submitExam();
+    }
   }, 1000);
   renderQuestion();
 }
@@ -2469,28 +2715,59 @@ function stopExam() {
 function updateExamTimer() {
   const el = document.getElementById('examTimer');
   if (el) {
-    const m = Math.floor(examSeconds / 60);
-    const s = examSeconds % 60;
-    el.textContent = `⏱ ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    const remain = Math.max(0, EXAM_LIMIT_SECONDS - examSeconds);
+    const m = Math.floor(remain / 60);
+    const s = remain % 60;
+    el.textContent = `⏱ 剩余 ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
   }
 }
 
 function submitExam() {
+  if (!examState || examState.submitted) return;
   stopExam();
-  const total = currentQuestions.length;
-  const answered = currentQuestions.filter(q => appState.answers[q.id] !== undefined).length;
-  const correct = currentQuestions.filter(q => appState.correct[q.id]).length;
-  const score = total > 0 ? Math.round(correct / total * 100) : 0;
+  examState.submitted = true;
+
+  // 客观题（有标准答案）计分并合并进练习进度（错题本/统计生效）；主观题、无标准答案题不计分
+  let correct = 0, wrong = 0, scored = 0, answered = 0, subjective = 0, noKnown = 0;
+  const rows = [];
+  currentQuestions.forEach((q, i) => {
+    const ua = examState.answers[q.id];
+    if (ua !== undefined) answered++;
+    if (q.options.length === 0) {
+      subjective++;
+      rows.push(`<div class="review-row"><span class="review-no">第${i + 1}题</span><span class="review-tag">✍️ 主观题·不计分</span><span class="review-q">${escapeHtml(q.question)}</span></div>`);
+      return;
+    }
+    const hasAns = q.answer >= 0 && q.answer < q.options.length;
+    if (!hasAns) {
+      noKnown++;
+      rows.push(`<div class="review-row"><span class="review-no">第${i + 1}题</span><span class="review-tag">⚠️ 无标准答案·不计分</span><span class="review-q">${escapeHtml(q.question)}</span></div>`);
+      return;
+    }
+    scored++;
+    const ok = ua === q.answer;
+    if (ok) correct++;
+    else if (ua !== undefined) wrong++;
+    if (ua !== undefined) {
+      appState.answers[q.id] = ua;
+      appState.correct[q.id] = ok;
+    }
+    rows.push(`<div class="review-row ${ok ? 'ok' : 'bad'}"><span class="review-no">第${i + 1}题</span><span class="review-tag">${ok ? '✅' : ua === undefined ? '⬜ 未作答' : '❌'}</span><span class="review-q">${escapeHtml(q.question)}</span><span class="review-ans">你的答案：${ua === undefined ? '—' : String.fromCharCode(65 + ua)} · 正确答案：${String.fromCharCode(65 + q.answer)}</span></div>`);
+  });
+  const score = scored > 0 ? Math.round(correct / scored * 100) : 0;
 
   appState.examHistory = appState.examHistory || [];
   appState.examHistory.push({
     date: new Date().toISOString(),
-    score, correct, total, time: examSeconds
+    score, correct, total: scored, time: examSeconds
   });
   persist();
+  updateStats();
+  renderSidebar();
 
   const m = Math.floor(examSeconds / 60);
   const s = examSeconds % 60;
+  const notAnswered = scored - correct - wrong;
 
   document.getElementById('questionContent').innerHTML = `
     <div class="exam-result">
@@ -2500,15 +2777,56 @@ function submitExam() {
       </div>
       <div style="margin-top:20px;color:var(--text-secondary);line-height:2">
         <p>⏱ 用时: ${m}分${s}秒</p>
-        <p>✅ 正确: ${correct} / ${total}</p>
-        <p>📝 已答: ${answered} / ${total}</p>
-        <p>📊 正确率: ${score}%</p>
+        <p>✅ 计分题正确: ${correct} / ${scored}${wrong ? `（❌ 错 ${wrong} 题）` : ''}${notAnswered ? `（⬜ 未答 ${notAnswered} 题）` : ''}</p>
+        <p>📝 已答: ${answered} / ${currentQuestions.length}</p>
+        <p>✍️ 不计分: 主观题 ${subjective} 题${noKnown ? ` · 无标准答案 ${noKnown} 题` : ''}</p>
       </div>
-      <div style="margin-top:24px;display:flex;gap:12px;justify-content:center">
+      <div style="margin-top:24px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
         <button class="btn primary" onclick="setPracticeMode('sequential')">返回练习</button>
+        ${wrong ? `<button class="btn danger" onclick="setPracticeMode('wrong')">❌ 错题重做（${wrong}）</button>` : ''}
         <button class="btn" onclick="setPracticeMode('exam')">再来一次</button>
       </div>
+      <div class="exam-review">
+        <div class="exam-review-title">📋 逐题回顾</div>
+        ${rows.join('')}
+      </div>
     </div>`;
+}
+
+// ===== 考试成绩单 =====
+function openHistoryModal() {
+  renderExamHistory();
+  openModal('historyModal');
+}
+
+function renderExamHistory() {
+  const list = document.getElementById('historyList');
+  const h = (appState.examHistory || []).slice().reverse();
+  if (!h.length) {
+    list.innerHTML = '<div style="color:var(--text-secondary);padding:16px;text-align:center">暂无考试记录，去「📝 模拟考试」考一场吧</div>';
+    return;
+  }
+  list.innerHTML = h.map(e => {
+    const d = new Date(e.date);
+    const mm = Math.floor((e.time || 0) / 60);
+    const ss = (e.time || 0) % 60;
+    return `
+      <div class="history-row">
+        <span class="history-score" style="color:${e.score >= 60 ? 'var(--success)' : 'var(--danger)'}">${e.score}</span>
+        <div class="history-info">
+          <div>${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}</div>
+          <div class="history-meta">✅ ${e.correct}/${e.total} · ⏱ ${mm}分${ss}秒</div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function clearExamHistory() {
+  if (!confirm('确定清空全部考试记录吗？')) return;
+  appState.examHistory = [];
+  persist();
+  renderExamHistory();
+  toast('考试记录已清空');
 }
 
 // ===== COMPLETION =====
@@ -2535,6 +2853,7 @@ function showCompletion() {
 }
 
 function resetAndRetry() {
+  startNewAttempt();
   currentIndex = 0;
   if (practiceMode === 'random') {
     currentQuestions = shuffle([...currentQuestions]);
@@ -2580,8 +2899,17 @@ function applyTheme() {
 function toggleSidebar() {
   const sidebar = document.getElementById('sidebar');
   const overlay = document.getElementById('overlay');
-  sidebar.classList.toggle('open');
-  overlay.classList.toggle('show');
+  if (window.innerWidth <= 768) {
+    // 移动端：抽屉 + 遮罩
+    sidebar.classList.remove('collapsed');
+    sidebar.classList.toggle('open');
+    overlay.classList.toggle('show');
+  } else {
+    // 桌面端：折叠/展开侧栏（此前按钮没有任何视觉效果）
+    sidebar.classList.remove('open');
+    overlay.classList.remove('show');
+    sidebar.classList.toggle('collapsed');
+  }
 }
 
 // ===== KEYBOARD SHORTCUTS =====
@@ -2662,5 +2990,19 @@ applyTheme();
 loadQuestions();
 initSync();
 </script>
+<!-- 考试成绩单 -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal" style="max-width:560px">
+    <h2>📊 考试成绩单
+      <button class="modal-close" onclick="closeModal('historyModal')">✕</button>
+    </h2>
+    <div id="historyList"></div>
+    <div class="modal-actions">
+      <button class="btn danger small" onclick="clearExamHistory()">🧹 清空记录</button>
+      <button class="btn" onclick="closeModal('historyModal')">关闭</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>

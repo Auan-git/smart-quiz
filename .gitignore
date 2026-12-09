@@ -5,6 +5,11 @@ _check_script.js
 node_modules/
 acl-recovery/
 
+# 测试产生的浏览器配置与截图（可再生）
+_ui_profile*/
+_ui_probe*/
+_ui_shots/
+
 # 编辑器/系统
 .vscode/
 .DS_Store
