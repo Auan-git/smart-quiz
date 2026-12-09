@@ -509,6 +509,15 @@ await sleep(300);
 const undoneCnt = await evalJs("allSections.flatMap(s => s.questions).filter(q => appState.answers[q.id] === undefined).length");
 check('随机优先：未做题全部排在前面', (await evalJs("currentQuestions.slice(0, " + undoneCnt + ").every(q => appState.answers[q.id] === undefined)")) === true, 'undone=' + undoneCnt);
 
+// ===== 14f. 侧栏分区折叠 =====
+await evalJs("toggleSidePanel('sectionList')");
+check('侧栏：章节可折叠', (await evalJs("document.getElementById('sectionList').style.display")) === 'none' && (await evalJs("!!document.querySelector('.sidebar-title.collapsed')")) === true);
+check('侧栏：折叠状态持久化', (await evalJs("JSON.parse(localStorage.getItem('quiz_ui_v1') || '{}').sectionList")) === true);
+await evalJs("toggleSidePanel('sideBank')");
+check('侧栏：题库区同样可折叠', (await evalJs("document.getElementById('sideBank').style.display")) === 'none');
+await evalJs("toggleSidePanel('sideBank'); toggleSidePanel('sectionList')");
+check('侧栏：再次点击恢复展开', (await evalJs("document.getElementById('sectionList').style.display")) !== 'none' && (await evalJs("document.getElementById('sideBank').style.display")) !== 'none');
+
 // ===== 15. 主题 / 侧栏 / 移动端 =====
 await evalJs('toggleTheme()');
 await sleep(200);

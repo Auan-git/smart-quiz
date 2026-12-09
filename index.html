@@ -145,6 +145,10 @@ body {
   padding: 0 8px;
 }
 .sidebar-title:first-child { margin-top: 2px; }
+.sidebar-title.toggle { cursor: pointer; user-select: none; display: flex; align-items: center; justify-content: space-between; }
+.sidebar-title.toggle:hover { color: var(--primary); }
+.side-chev { font-size: 10px; transition: transform 0.2s ease; }
+.sidebar-title.collapsed .side-chev { transform: rotate(-90deg); }
 
 .bank-box {
   background: var(--card-bg);
@@ -797,7 +801,8 @@ body {
 <div class="app-container">
   <!-- Sidebar -->
   <aside class="sidebar" id="sidebar">
-    <div class="sidebar-title">📚 题库</div>
+    <div class="sidebar-title toggle" onclick="toggleSidePanel('sideBank')" title="折叠 / 展开">📚 题库 <span class="side-chev">▾</span></div>
+    <div id="sideBank">
     <div class="bank-box">
       <select class="bank-select" id="bankSelect" onchange="switchBank(this.value)"></select>
       <div class="bank-actions">
@@ -808,11 +813,13 @@ body {
         <button class="btn small danger" onclick="deleteBank()">🗑 删除</button>
       </div>
     </div>
+    </div>
 
-    <div class="sidebar-title">📖 章节</div>
+    <div class="sidebar-title toggle" onclick="toggleSidePanel('sectionList')" title="折叠 / 展开">📖 章节 <span class="side-chev">▾</span></div>
     <div id="sectionList"></div>
 
-    <div class="sidebar-title">📌 快捷</div>
+    <div class="sidebar-title toggle" onclick="toggleSidePanel('sideQuick')" title="折叠 / 展开">📌 快捷 <span class="side-chev">▾</span></div>
+    <div id="sideQuick">
     <div class="section-item" onclick="selectMode('wrong')">
       <span class="section-name">❌ 错题本</span>
       <span class="section-progress" id="wrongCount">0题</span>
@@ -823,6 +830,7 @@ body {
     </div>
     <div class="section-item" onclick="selectMode('all', 'random')">
       <span class="section-name">🔀 全部随机</span>
+    </div>
     </div>
   </aside>
 
@@ -2293,6 +2301,33 @@ function handleFiles(files) {
 }
 
 // ============================================================
+// 侧栏分区折叠（题库 / 章节 / 快捷），状态记住
+// ============================================================
+function toggleSidePanel(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const nowHidden = el.style.display === 'none';
+  el.style.display = nowHidden ? '' : 'none';
+  const title = el.previousElementSibling;
+  if (title && title.classList.contains('sidebar-title')) title.classList.toggle('collapsed', !nowHidden);
+  const st = loadJSON('quiz_ui_v1', {});
+  st[id] = !nowHidden;
+  saveJSON('quiz_ui_v1', st);
+}
+
+function restoreSidePanelState() {
+  const st = loadJSON('quiz_ui_v1', {});
+  for (const id of ['sideBank', 'sectionList', 'sideQuick']) {
+    if (st[id]) {
+      const el = document.getElementById(id);
+      const title = el ? el.previousElementSibling : null;
+      if (el) el.style.display = 'none';
+      if (title && title.classList.contains('sidebar-title')) title.classList.add('collapsed');
+    }
+  }
+}
+
+// ============================================================
 // 视图切换：首页 / 刷题
 // ============================================================
 function setView(view) {
@@ -3117,8 +3152,9 @@ function openUploadModal() {
 // ============================================================
 function loadQuestions() {
   ensureBuiltinBank();
-  pruneOrphanDrafts();
-  if (settings.mathRender) ensureKatex();   // 清理已删除/重导题目遗留的孤儿草稿
+  pruneOrphanDrafts();   // 清理已删除/重导题目遗留的孤儿草稿
+  if (settings.mathRender) ensureKatex();
+  restoreSidePanelState();   // 恢复侧栏折叠状态
   if (bankStore.banks.length === 0) {
     renderBankSelect();
     renderSidebar();
