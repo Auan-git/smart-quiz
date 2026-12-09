@@ -959,9 +959,11 @@ body {
     </div>
 
     <div class="preview-box" id="previewBox"></div>
+    <div class="form-hint" style="margin-top:6px">💡 格式规范的题库（题号 + 选项 + 「答案：A」）点「⚡ 本地快速解析」，完全离线免 API；格式不规范再用「🤖 AI 解析」。</div>
 
     <div class="modal-actions">
       <button class="btn" onclick="closeModal('uploadModal')">取消</button>
+      <button class="btn" id="btnLocalParse" onclick="startLocalParse()" title="按标准格式规则识别，完全离线、不需要 API">⚡ 本地快速解析（免 API）</button>
       <button class="btn primary" id="btnParse" onclick="startParse()">🤖 开始 AI 解析</button>
       <button class="btn primary" id="btnSaveBank" onclick="saveNewBank()" style="display:none">✅ 保存并开始刷题</button>
     </div>
@@ -1328,6 +1330,213 @@ function hideParseError() {
   document.getElementById('parseError').classList.remove('show');
 }
 
+// ============================================================
+// 本地快速解析（免 API）：纯规则识别标准试卷格式
+// 支持：题号（1. / 1、/ 1) / （1））、选项行（A. / A) / A．，同行多选项亦可）、
+//      答案行（答案：X / 【答案】X / Answer: X）、解析行（解析：…）、
+//      分组标题（一、单选题 / Part A / Unit 1 / Passage 2 等）
+// ============================================================
+function localParse(text) {
+  const lines = String(text).split(/\r?\n/);
+  const qNumRe = /^\s*(?:[（(]\s*)?(\d{1,3})\s*[.、．)）]\s*(.*)$/;
+  const optMarker = /(?<![A-Za-z0-9])([A-Ha-h])\s*[.、．)）:：]\s*/g;   // 允许 A. 紧贴中文标点/句读
+  const optLineRe = /^\s*([A-Ha-h])\s*[.、．)）:：]\s*(.*)$/;
+  const ansRe = /^\s*(?:【\s*答案\s*】|答案|参考答案|Answer)\s*[:：]?\s*(.*)$/i;
+  const expRe = /^\s*(?:【\s*(?:解析|分析|详解)\s*】|解析|分析|详解|解释)\s*[:：]?\s*(.*)$/i;
+  const secRe = /^\s*(?:[一二三四五六七八九十]{1,3}[、.．]\s*\S|[壹贰叁肆伍陆柒捌玖拾]+[、.]\s*\S|(?:Part|Section|Unit|Passage|Chapter)\s*[A-Z0-9]+).*$/i;
+  const secTypeRe = /^\s*\S{0,12}(?:单选题|多选题|选择题|判断题|填空题|简答题|简述题|论述题|计算题|名词解释|问答题)\s*$/;
+  const judgeYes = /^(?:正确|对|是|√|✓|T|True|YES|Y)$/i;
+  const judgeNo = /^(?:错误|错|否|×|✗|F|False|NO|N)$/i;
+
+  const sections = [];
+  let sec = { title: '题目', questions: [] };
+  let q = null;
+  let mode = 'stem';   // stem | options | exp
+
+  function saveQuestion() {
+    if (!q) return;
+    const stem = q.stemLines.join('\n').trim();
+    let options = q.options.map(o => o.trim()).filter(o => o.length > 0);
+    let answer = -1;
+    const ansText = q.answerText.trim();
+
+    if (options.length === 0 && judgeYes.test(ansText)) { options = ['正确', '错误']; answer = 0; }
+    else if (options.length === 0 && judgeNo.test(ansText)) { options = ['正确', '错误']; answer = 1; }
+    else if (options.length > 0) {
+      const m = ansText.match(/^\s*(?:选项)?([A-Ha-h])(?:\s|$|[,，.．;；])/);
+      const letters = ansText.match(/[A-Ha-h]/g);
+      if (m && (!letters || letters.length <= 1)) {
+        const idx = m[1].toUpperCase().charCodeAt(0) - 65;
+        if (idx >= 0 && idx < options.length) answer = idx;
+      }
+    }
+
+    // 无标准答案的题：把答案文本并入解析（主观题参考答案）
+    const expLines = q.expLines.slice();
+    if (answer < 0 && ansText && !judgeYes.test(ansText) && !judgeNo.test(ansText)) {
+      expLines.unshift('答案：' + ansText);
+    }
+
+    if (stem || options.length > 0) {
+      sec.questions.push({
+        question: stem || '（题干缺失）',
+        options,
+        answer,
+        explanation: expLines.join('\n').trim()
+      });
+    }
+    q = null;
+    mode = 'stem';
+  }
+
+  function saveSection() {
+    saveQuestion();
+    if (sec.questions.length > 0) sections.push(sec);
+    sec = null;
+  }
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+
+    // 分组标题（在两题之间出现；不与题号行冲突）
+    if ((secRe.test(line) || secTypeRe.test(line)) && !qNumRe.test(line) && line.length <= 40) {
+      saveSection();
+      sec = { title: line.replace(/[：:]+$/, ''), questions: [] };
+      continue;
+    }
+
+    // 新题号 → 保存上一题
+    const qm = line.match(qNumRe);
+    if (qm && !optLineRe.test(qm[2]) ) {
+      saveQuestion();
+      q = { stemLines: [qm[2].trim()], options: [], answerText: '', expLines: [] };
+      mode = 'stem';
+      // 题干同行内联选项：1. 题干 A. 甲 B. 乙 …
+      splitInlineOptions(q);
+      continue;
+    }
+
+    if (!q) continue;   // 题目开始前的杂行忽略
+
+    // 选项行（支持一行多个选项）
+    if (optLineRe.test(line)) {
+      const parts = splitOptionsLine(line);
+      if (parts.length) {
+        q.options.push(...parts);
+        mode = 'options';
+        continue;
+      }
+    }
+
+    // 答案行
+    const am = line.match(ansRe);
+    if (am) {
+      q.answerText = am[1] || '';
+      mode = 'ans';
+      continue;
+    }
+
+    // 解析行
+    const em = line.match(expRe);
+    if (em) {
+      q.expLines.push(em[1] || '');
+      mode = 'exp';
+      continue;
+    }
+
+    // 续行：归入当前字段
+    if (mode === 'ans') {
+      q.answerText += '\n' + line;   // 答案续行并入答案
+    } else if (mode === 'exp') {
+      q.expLines.push(line);
+    } else if (mode === 'options') {
+      q.expLines.push(line);   // 选项后的无标记文字按解析处理
+      mode = 'exp';
+    } else {
+      q.stemLines.push(line);
+      splitInlineOptions(q);
+    }
+  }
+  saveSection();
+
+  function splitOptionsLine(line) {
+    const out = [];
+    optMarker.lastIndex = 0;
+    let last = null, m;
+    while ((m = optMarker.exec(line))) {
+      if (last !== null) out.push(line.slice((last.index + last[0].length), m.index).trim());
+      last = m;
+    }
+    if (last !== null) out.push(line.slice((last.index + last[0].length)).trim());
+    // 至少两个标记才认为是“同行多选项”，单个标记按普通选项行处理
+    return out.length >= 2 ? out : (optLineRe.test(line) ? [line.replace(optLineRe, '$2').trim()] : out);
+  }
+
+  function splitInlineOptions(q) {
+    // 题干行里混有多个选项标记时拆出来
+    const lastLine = q.stemLines[q.stemLines.length - 1] || '';
+    optMarker.lastIndex = 0;
+    const marks = lastLine.match(optMarker);
+    if (marks && marks.length >= 2) {
+      optMarker.lastIndex = 0;
+      const parts = [];
+      let last = null, m;
+      while ((m = optMarker.exec(lastLine))) {
+        if (last !== null) parts.push(lastLine.slice((last.index + last[0].length), m.index).trim());
+        else q.stemLines[q.stemLines.length - 1] = lastLine.slice(0, m.index).trim();
+        last = m;
+      }
+      if (last !== null) parts.push(lastLine.slice((last.index + last[0].length)).trim());
+      q.options.push(...parts.filter(p => p.length > 0));
+    }
+  }
+
+  if (sections.length === 0) return [];
+  return sections;
+}
+
+async function startLocalParse() {
+  if (parsing) return;
+  hideParseError();
+  const paste = document.getElementById('pasteArea').value.trim();
+  const file = pendingRawFile;
+  let text = '';
+  if (file) {
+    if (/\.jsonl?$/i.test(file.name)) { startParse(); return; }   // JSON/JSONL 走原导入
+    try { text = await readFileAsText(file); }
+    catch (e) { showParseError('读取文件失败：' + e.message); return; }
+  }
+  if (paste) text = text ? text + '\n\n' + paste : paste;
+  if (!text.trim()) {
+    if (file) {
+      showParseError('文件「' + file.name + '」没有读到文本内容。\n· .docx 需要是文字版（扫描图片无法识别）\n· 也可以把题目文本直接粘贴到下方文本框');
+    } else {
+      toast('请先选择文件或粘贴题目文本');
+    }
+    return;
+  }
+
+  document.getElementById('parseProgress').classList.add('show');
+  document.getElementById('previewBox').classList.remove('show');
+  document.getElementById('parseLog').innerHTML = '';
+  setParseProgress(1, 1, '⚡ 本地规则解析…');
+  logParse('⚡ 本地快速解析：纯规则识别，不调用大模型、不需要 API', 'ok');
+
+  const parsed = normalizeSections({ sections: localParse(text) });
+  const total = parsed.reduce((a, s) => a + s.questions.length, 0);
+  if (!total) {
+    setParseStatus('❌ 本地解析没有识别出题目', 'err');
+    showParseError('本地规则解析未识别出题目。要求格式：\n· 题号行：1. / 1、/ 1) 开头\n· 选项行：A. / A) 开头（一行一个或一行多个均可）\n· 答案行：答案：A / 【答案】A（填空简答可直接写答案文字）\n· 解析行：解析：…（可选）\n格式较乱时请用「🤖 开始 AI 解析」。');
+    return;
+  }
+  logParse('✅ 识别出 ' + parsed.length + ' 个分组、共 ' + total + ' 题', 'ok');
+  const noAns = parsed.reduce((a, s) => a + s.questions.filter(q => q.answer < 0 && q.options.length > 0).length, 0);
+  if (noAns) logParse('ℹ️ ' + noAns + ' 道选择题未识别出标准答案，将标记为「无标准答案」', '');
+  setParseProgress(1, 1, '解析完成');
+  finishParseSuccess(parsed, 0);
+}
+
 async function startParse() {
   if (parsing) return;
   const paste = document.getElementById('pasteArea').value.trim();
@@ -1552,6 +1761,7 @@ function resetUploadModal() {
   pendingRawFile = null;
   document.getElementById('bankNameInput').value = '';
   document.getElementById('pasteArea').value = '';
+  document.getElementById('fileInput').value = '';   // 必须清空：浏览器对“重复选择同一文件”不触发 change，残留值会导致解析按钮静默失效
   document.getElementById('fileChipWrap').innerHTML = '';
   document.getElementById('parseProgress').classList.remove('show');
   document.getElementById('previewBox').classList.remove('show');

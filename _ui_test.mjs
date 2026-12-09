@@ -324,13 +324,25 @@ if (modelCount > 0) {
 }
 await evalJs("closeModal('settingsModal')");
 
+// ===== 13b. 本地快速解析（免 API，离线规则解析） =====
+await evalJs('openUploadModal()');
+await setFile(['E:/work/测试题库-10题.txt']);
+await sleep(300);
+await evalJs("document.getElementById('btnLocalParse').click()");
+await sleep(600);
+const lptext = await evalJs("document.getElementById('previewBox').innerText");
+check('本地解析：免 API 解析出 4 组 10 题', (await evalJs("document.getElementById('previewBox').classList.contains('show')")) === true && (lptext || '').includes('4 个分组') && (lptext || '').includes('共 10 题'), (lptext || '').slice(0, 60));
+check('本地解析：状态显示解析成功', ((await evalJs("document.getElementById('parseStatus').textContent")) || '').includes('解析成功'));
+await shot('18-local-parse.png');
+await evalJs("closeModal('uploadModal')");
+
 // ===== 14. AI 解析（联网，txt 题库） =====
 await evalJs('openUploadModal()');
 await setFile(['E:/work/测试题库-10题.txt']);
 await sleep(300);
 await evalJs("document.getElementById('btnParse').click()");
 let parsed = false, parseErr = '';
-for (let i = 0; i < 60; i++) {
+for (let i = 0; i < 90; i++) {
   await sleep(2000);
   parsed = await evalJs("document.getElementById('previewBox').classList.contains('show')");
   if (parsed) break;
