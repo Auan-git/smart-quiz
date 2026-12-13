@@ -1,16 +1,8 @@
 // 临时端到端测试：验证 解析提示词 -> LLM -> JSON提取 -> 归一化 链路
-import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+import { script, grab } from './tests/source.mjs';
 
 // 提取需要的纯函数（不依赖 DOM 的部分）
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
 
 const PARSE_SYSTEM_PROMPT = script.match(/const PARSE_SYSTEM_PROMPT = `([\s\S]*?)`;/)[1];
 const settings = { apiBase: 'https://token-plan-cn.xiaomimimo.com/v1', apiKey: process.env.QUIZ_API_KEY || '', model: 'mimo-v2.6-flash' };

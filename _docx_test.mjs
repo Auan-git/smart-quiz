@@ -1,10 +1,8 @@
-// 测试 docx 本地文本提取（复用 index.html 中的 extractDocxText 实现）
+// 测试 docx 本地文本提取（复用 应用脚本中的 extractDocxText 实现）
 import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const re = /async function extractDocxText\([^)]*\)\s*\{[\s\S]*?\n\}/m;
-const fnSrc = script.match(re)[0];
+import { grab } from './tests/source.mjs';
+const fnSrc = grab('extractDocxText');
 eval(fnSrc.replace('async function extractDocxText', 'globalThis.extractDocxText = async function'));
 
 for (const f of ['阅读.docx', '听力.docx']) {

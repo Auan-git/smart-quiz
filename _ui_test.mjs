@@ -1,19 +1,23 @@
 // _ui_test.mjs — 全功能无头浏览器测试（CDP 驱动，覆盖全部功能）
-// 运行：node _ui_test.mjs   （需要本地服务已在 127.0.0.1:8123 运行）
-import { writeFileSync, mkdirSync, existsSync, rmSync } from 'fs';
-rmSync('E:/work/_ui_profile_v2', { recursive: true, force: true });   // 每次全新浏览器状态，保证确定性
+// 运行：node _ui_test.mjs（本机 Edge / Chrome）
+import { writeFileSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { serveApp } from './tests/server.mjs';
+const appURL = await serveApp();
+const LIVE = process.env.QUIZ_LIVE === '1';
 import { spawn } from 'child_process';
 import { join } from 'path';
 
 const EDGE = 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe';
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const exe = existsSync(EDGE) ? EDGE : CHROME;
-const PORT = 9333;
-const SHOTS = 'E:/work/_ui_shots';
-mkdirSync(SHOTS, { recursive: true });
+const profile = mkdtempSync(join(tmpdir(), 'quiz-browser-'));
+let PORT;
+const SHOTS = mkdtempSync(join(tmpdir(), 'quiz-shots-'));
+console.log('截图', SHOTS);
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const LIVE_KEY = process.env.QUIZ_API_KEY || '';   // 联网 AI 检查需要；Key 不入库，由环境变量提供
+const LIVE_KEY = LIVE ? process.env.QUIZ_API_KEY || '' : '';   // 联网 AI 检查需要；Key 不入库，由环境变量提供
 let pass = 0, fail = 0;
 const blocked = [];
 const check = (name, cond, detail) => {
@@ -25,8 +29,8 @@ const blockK = block;
 
 const proc = spawn(exe, [
   '--headless=new', '--disable-gpu', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--no-first-run', '--no-default-browser-check',
-  '--remote-debugging-port=' + PORT,
-  '--user-data-dir=E:/work/_ui_profile_v2',
+  '--remote-debugging-port=0', '--disable-background-networking',
+  '--user-data-dir=' + profile,
   'about:blank'
 ], { stdio: 'ignore' });
 
@@ -34,6 +38,7 @@ let wsUrl = '';
 for (let i = 0; i < 40 && !wsUrl; i++) {
   await sleep(500);
   try {
+    PORT = Number(readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0]);
     const list = await (await fetch('http://127.0.0.1:' + PORT + '/json/list')).json();
     const page = list.find(t => t.type === 'page');
     if (page) wsUrl = page.webSocketDebuggerUrl;
@@ -48,6 +53,7 @@ ws.onmessage = async (e) => {
   const raw = e.data;
   const txt = typeof raw === 'string' ? raw : (raw.text ? await raw.text() : Buffer.from(raw).toString());
   const m = JSON.parse(txt);
+  if (m.method === 'Runtime.exceptionThrown') check('浏览器异常', false, m.params.exceptionDetails.exception?.description);
   if (m.id && pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); }
 };
 await new Promise(r => { ws.onopen = r; });
@@ -72,7 +78,7 @@ const shot = async (name) => {
 const setFile = async (files) => {
   const doc = await send('DOM.getDocument');
   const node = await send('DOM.querySelector', { nodeId: doc.result.root.nodeId, selector: '#fileInput' });
-  return send('DOM.setFileInputFiles', { files: files, nodeId: node.result.nodeId });
+  return send('DOM.setFileInputFiles', { files: files.map(f => join(process.cwd(), f)), nodeId: node.result.nodeId });
 };
 const bodyText = () => evalJs("document.getElementById('questionContent').innerText");
 
@@ -80,19 +86,37 @@ await send('Page.enable');
 await send('Runtime.enable');
 await send('DOM.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
-await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
+await send('Page.navigate', { url: appURL });
 await sleep(2500);
 
 // ===== 1. 启动：首页（不直接进题） =====
 check('启动：标题正确', ((await evalJs('document.title')) || '').includes('智能刷题工具'));
 check('启动：显示首页且不直接进题', (await evalJs("document.getElementById('homeView').style.display")) === 'block' && (await evalJs("document.getElementById('questionCard').style.display")) === 'none');
-check('首页：功能磁贴齐全（导入/管理/备份/设置/随机/考试）', (await evalJs("document.querySelectorAll('.home-tile').length")) >= 6);
-check('首页：含同步码输入与开始刷题', await evalJs("!!document.getElementById('homeSyncCode') && !!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('开始刷题'))") === true);
+check('首页：练习与管理入口齐全', (await evalJs("document.querySelectorAll('.home-tile, .header nav button').length")) >= 8);
+check('备份弹窗含同步码输入，首页可开始刷题', await evalJs("!!document.getElementById('backupSyncCode') && !!Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('开始刷题'))") === true);
 check('安全：API Key 不随应用分发', (await evalJs("DEFAULT_SETTINGS.apiKey")) === '');
 check('启动：内置题库自动加载', ((await evalJs("Array.from(document.getElementById('bankSelect').options).map(o => o.text).join('|')")) || '').includes('内置'));
 if (LIVE_KEY) await evalJs("settings.apiKey = " + JSON.stringify(LIVE_KEY));
 await evalJs('settings.autoNext = false');   // 保证测试确定性；自动跳题在专门环节开启验证
 await shot('01-home.png');
+await evalJs('toggleTheme()');
+await shot('01-dark.png');
+await evalJs('toggleTheme()');
+for (const width of [320, 390, 768, 860]) {
+  await send('Emulation.setDeviceMetricsOverride', { width, height: 844, deviceScaleFactor: 1, mobile: true });
+  check('首页无横向溢出 ' + width, await evalJs('document.documentElement.scrollWidth <= innerWidth'));
+  if (width === 390) await shot('01-mobile.png');
+}
+await send('Emulation.setDeviceMetricsOverride', { width:1280, height:900, deviceScaleFactor:1, mobile:false });
+await evalJs("document.querySelector('#chapterFilters [data-type=listening]').click(); document.getElementById('chapterSearch').value='Passage 1'; document.getElementById('chapterSearch').oninput()");
+check('章节：听力同名搜索', await evalJs("!!document.querySelector('#chapterRows .blue')"));
+await evalJs("document.querySelector('.chapter-row')?.click()");
+check('章节：进入对应分组', await evalJs("allSections[currentSectionIdx]?.type === 'listening'"));
+await evalJs("showHome();document.getElementById('chapterSearch').value='';document.querySelector('#chapterFilters [data-type=all]').click()");
+await evalJs("document.getElementById('resumePractice').click()");
+await shot('01-practice.png');
+await evalJs("showHome()");
+
 
 // ===== 1b. 首页：题库管理 / 数据备份 / 同步码 =====
 await evalJs("openBankModal()");
@@ -112,10 +136,11 @@ try {
   check('数据备份：备份恢复可导入（幂等合并）', (await evalJs("bankStore.banks.length")) >= 1);
 } catch (e) { check('数据备份：导出含题库与进度', false, String(e)); }
 await evalJs("closeModal('backupModal')");
-await evalJs("showHome(); generateHomeSyncCode(); saveHomeSyncCode()");
+await evalJs("showHome(); generateBackupSyncCode(); applySyncCodeInput(document.getElementById('backupSyncCode').value)");
 await sleep(300);
-check('首页：同步码生成并保存', (await evalJs("syncCfg.code.length")) >= 12);
+check('备份弹窗：同步码生成并保存', (await evalJs("syncCfg.code.length")) >= 12);
 
+await evalJs('clearSyncCode()');
 // 进入刷题
 await evalJs("startPractice()");
 await sleep(300);
@@ -123,7 +148,7 @@ check('启动：开始刷题进入题目界面', await evalJs("!!document.queryS
 
 // ===== 2. JSONL 导入 + 题库管理（改名/导出/切换/删除） =====
 await evalJs('openUploadModal()');
-const setR = await setFile(['E:/work/_test_small.jsonl']);
+const setR = await setFile(['_test_small.jsonl']);
 check('JSONL 导入：文件注入成功', !setR.error, setR.error ? JSON.stringify(setR.error) : '');
 let ready = false;
 for (let i = 0; i < 20 && !ready; i++) { await sleep(400); ready = await evalJs("document.getElementById('previewBox').classList.contains('show')"); }
@@ -150,7 +175,7 @@ await shot('02-bank-manage.png');
 
 // ===== 3. JSON 导入 10 题主库 =====
 await evalJs('openUploadModal()');
-await setFile(['E:/work/测试题库-10题.json']);
+await setFile(['测试题库-10题.json']);
 ready = false;
 for (let i = 0; i < 20 && !ready; i++) { await sleep(400); ready = await evalJs("document.getElementById('previewBox').classList.contains('show')"); }
 check('JSON 导入：预览 4 组 10 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 10 题'));
@@ -342,12 +367,15 @@ check('同步加密：错误同步码无法解密', wrongKeyOk === true);
 await shot('10-settings.png');
 
 // ===== 12b. 云同步端到端（真实 Supabase：推送→拉取→解密） =====
+if (LIVE) {
 const syncRes = await evalJs("(async () => { try { const code = 'UITEST' + Math.random().toString(36).slice(2, 10).toUpperCase(); const payload = { ping: true, at: Date.now(), answers: Object.keys(appState.answers).length }; const enc = await encryptSyncPayload(payload, code); const hash = await hashSyncCode(code); const base = settings.supabaseUrl.replace(/\\/+$/, ''); const pushResp = await fetch(base + '/rest/v1/rpc/push_progress', { method: 'POST', headers: Object.assign({}, supabaseHeaders(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_hash: hash, p_payload: enc }) }); if (!pushResp.ok) return JSON.stringify({ stage: 'push', status: pushResp.status }); const pullResp = await fetch(base + '/rest/v1/rpc/pull_progress', { method: 'POST', headers: Object.assign({}, supabaseHeaders(), { 'Content-Type': 'application/json' }), body: JSON.stringify({ p_hash: hash }) }); const rows = await pullResp.json(); if (!rows || !rows.length) return JSON.stringify({ stage: 'pull', status: 'empty' }); const dec = await decryptSyncPayload(rows[0].payload, code); return JSON.stringify({ ok: dec.at === payload.at }); } catch (e) { return JSON.stringify({ stage: 'exception', msg: String(e).slice(0, 100) }); } })()");
 try {
   const j = JSON.parse(syncRes || '{}');
   if (j.ok === true) { check('云同步端到端：推送→拉取→解密一致', true); }
   else { block('云同步端到端', JSON.stringify(j)); }
 } catch (e) { block('云同步端到端', String(syncRes).slice(0, 120)); }
+
+} else block('真实云同步', '未启用 QUIZ_LIVE');
 
 // ===== 13. 测试连接（联网，需 QUIZ_API_KEY） =====
 if (!LIVE_KEY) { blockK('测试连接', '未配置 QUIZ_API_KEY 环境变量'); } else {
@@ -365,7 +393,7 @@ await evalJs("closeModal('settingsModal')");
 
 // ===== 13b. 本地快速解析（免 API，离线规则解析） =====
 await evalJs('openUploadModal()');
-await setFile(['E:/work/测试题库-10题.txt']);
+await setFile(['测试题库-10题.txt']);
 await sleep(300);
 await evalJs("document.getElementById('btnLocalParse').click()");
 await sleep(600);
@@ -378,7 +406,7 @@ await evalJs("closeModal('uploadModal')");
 // ===== 14. AI 解析（联网，txt 题库，需 QUIZ_API_KEY） =====
 if (!LIVE_KEY) { blockK('AI 解析（txt）', '未配置 QUIZ_API_KEY 环境变量'); } else {
 await evalJs('openUploadModal()');
-await setFile(['E:/work/测试题库-10题.txt']);
+await setFile(['测试题库-10题.txt']);
 await sleep(300);
 await evalJs("document.getElementById('btnParse').click()");
 let parsed = false, parseErr = '';
@@ -447,14 +475,14 @@ await evalJs("settings.shuffleExam = false");
 
 // ===== 14e. Excel / PDF 导入（本地提取 + 本地解析） =====
 await evalJs('openUploadModal()');
-await setFile(['E:/work/测试表格.xlsx']);
+await setFile(['测试表格.xlsx']);
 await sleep(300);
 await evalJs("document.getElementById('btnLocalParse').click()");
 await sleep(800);
 check('Excel 导入：xlsx 解析出 4 题', ((await evalJs("document.getElementById('previewBox').innerText")) || '').includes('共 4 题'), ((await evalJs("document.getElementById('previewBox').innerText")) || '').slice(0, 60));
 await evalJs("closeModal('uploadModal')");
 await evalJs('openUploadModal()');
-await setFile(['E:/work/测试题库.pdf']);
+await setFile(['测试题库.pdf']);
 await sleep(300);
 await evalJs("document.getElementById('btnLocalParse').click()");
 await sleep(800);
@@ -470,6 +498,7 @@ await evalJs("document.getElementById('editOptions').value = ['2','-2','4','±2'
 await evalJs("document.getElementById('editAnswer').value = 'D'");
 await evalJs("saveQuestionEdit()");
 await sleep(300);
+if (LIVE) {
 await evalJs("settings.mathRender = true; ensureKatex()");
 let mathReady = false;
 for (let i = 0; i < 20 && !mathReady; i++) { await sleep(1000); mathReady = (await evalJs("!!window.__katexReady")) === true; }
@@ -481,6 +510,8 @@ if (mathReady) {
 } else {
   blockK('公式渲染（KaTeX CDN 加载）', '20 秒未就绪');
 }
+
+} else block('KaTeX CDN', '未启用 QUIZ_LIVE');
 
 // ===== 15c. AI 单题解析 / 追问 / 存回（真实 LLM，需 QUIZ_API_KEY） =====
 if (!LIVE_KEY) { blockK('AI 单题解析', '未配置 QUIZ_API_KEY 环境变量'); } else {
@@ -553,7 +584,7 @@ await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, dev
 
 // ===== 16. 刷新持久化 =====
 const doneBefore = await evalJs("document.getElementById('statDone').textContent");
-await send('Page.navigate', { url: 'http://127.0.0.1:8123/' });
+await send('Page.navigate', { url: appURL });
 await sleep(2500);
 check('持久化：刷新后进度保留', (await evalJs("document.getElementById('statDone').textContent")) === doneBefore && doneBefore !== '0', 'before=' + doneBefore);
 check('持久化：刷新后题库保留', ((await evalJs("document.getElementById('bankSelect').value")) || '') !== 'builtin');

@@ -1,15 +1,7 @@
 // 多选题 / 选项打乱 / 统一判分 测试
 // 运行：node _multi_test.mjs
-import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
+import { grab } from './tests/source.mjs';
 
 const els = {};
 const mkEl = () => ({ innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } });

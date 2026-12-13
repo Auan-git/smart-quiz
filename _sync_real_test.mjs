@@ -1,13 +1,6 @@
 // 真实网络端到端：真实同步码 → 加密 → 上传真实 Supabase → 下载 → 解密 → 错码拒绝
-import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const grab = (n) => {
-  const m = script.match(new RegExp('(async\\s+)?function ' + n + '\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}', 'm'));
-  if (!m) throw new Error('not found: ' + n);
-  return m[0];
-};
+import { script, grab } from './tests/source.mjs';
 const SYNC_SALT = script.match(/const SYNC_SALT = '([^']+)'/)[1];
 const settings = {
   supabaseUrl: 'https://flvododpgebzmbrwrqwx.supabase.co',

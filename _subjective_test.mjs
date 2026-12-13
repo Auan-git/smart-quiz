@@ -1,14 +1,12 @@
 // 主观题（填空/简答/论述大题）作答闭环测试
 // 运行：node _subjective_test.mjs
-import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+import { script, grab } from './tests/source.mjs';
 
 // 0. 语法检查：整个脚本必须能编译
 try {
   new Function(script);
-  console.log('PASS 语法：index.html 内嵌脚本可编译');
+  console.log('PASS 语法：应用脚本可编译');
 } catch (e) {
   console.log('FAIL 语法：' + e.message);
   process.exit(1);
@@ -55,12 +53,6 @@ globalThis.renderSidebar = () => {};
 globalThis.updateExamTimer = () => {};
 globalThis.showCompletion = () => { throw new Error('unexpected showCompletion'); };
 
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
 
 const code = `
 ${grab('escapeHtml')}

@@ -1,16 +1,8 @@
 // 集成测试：模拟两台设备通过云端同步进度（核心用户故事）
 // 设备A做题 → push 到"云端" → 设备B（全新空状态）→ pull → 应恢复出A的进度
-// 网络层用假 Supabase 桩替换，其余全部复用 index.html 真实实现。
-import { readFileSync } from 'fs';
+// 网络层用假 Supabase 桩替换，其余全部复用 应用脚本的真实实现。
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
+import { script, grab } from './tests/source.mjs';
 const SYNC_SALT = script.match(/const SYNC_SALT = '([^']+)'/)[1];
 
 // ---- 假 Supabase 云端（内存表） ----
@@ -57,6 +49,7 @@ function makeState(answers) {
 const bankA = { id: 'bank_a', name: '题库A', builtin: false, sections: [{ title: 'S1', questions: [] }] };
 
 const code = `
+const SETTINGS_KEY = 'quiz_settings_v2';
 const SYNC_SALT = ${JSON.stringify(SYNC_SALT)};
 const settings = ${JSON.stringify(settings)};
 let _syncKeyCache = { code: '', key: null };
@@ -75,6 +68,7 @@ function toast() {}
 function persistBanks() {}
 function persist() { appState.updatedAt = Date.now(); scheduleSyncPush(); }
 function renderBankSelect() {}
+${grab('copySyncStatus')}
 function renderSidebar() {}
 function updateModeTabs() {}
 function renderQuestion() {}
@@ -94,6 +88,8 @@ ${grab('encryptSyncPayload')}
 ${grab('decryptSyncPayload')}
 ${grab('supabaseHeaders')}
 ${grab('supabaseFetch')}
+${grab('buildSettingsPayload')}
+${grab('applySettingsPayload')}
 ${grab('buildSyncPayload')}
 ${grab('mergeMaps')}
 ${grab('mergeHistory')}
@@ -134,7 +130,7 @@ check('push 成功', T.getSyncCfg().lastError === '', T.getSyncCfg().lastError);
 check('云端已有1行', cloud.size === 1, 'size=' + cloud.size);
 const stored = [...cloud.values()][0];
 check('云端存的是密文(v1.)', stored.payload.startsWith('v1.'));
-check('云端无明文题号', !stored.payload.includes('q1'));
+check('云端无明文题号', !Buffer.from(stored.payload.split('.')[2], 'base64').includes('"q1":0'));
 
 // ---- 设备B：全新空状态，同码拉取 ----
 console.log('\n[设备B] 空进度拉取恢复');
@@ -182,12 +178,21 @@ check('本地进度仍完好', T.getState().answers.q9 === 1, JSON.stringify(T.g
 // 恢复云端正常数据供后续用例使用
 cloud.set(goodRow[0], { payload: stored.payload, updated_at: new Date().toISOString() });
 
-// ---- 云端不可达：push 应记录错误但不崩溃 ----
-console.log('\n[云端不可达] 优雅降级');
-globalThis.fetch = async () => { throw new Error('network down'); };
+// 超出云端密文上限时，禁止抛弃题库后报告同步成功。
+T.loadDevice(makeState({}), {banks:[{...bankA, name:'题'.repeat(310000)}]});
+T.setCode('LARGE-TEST-CODE-1234');
+const beforeSize = cloud.size;
+await T.syncDo('push', {silent:true});
+check('按实际密文长度拦截过大备份', /超过云端容量/.test(T.getSyncCfg().lastError));
+check('不会上传缺题库的备份', cloud.size === beforeSize);
+
+// ---- 云端不可达：保留已有云端备份 ----
+let requests = 0;
+globalThis.fetch = async () => { requests++; throw new Error('network down'); };
 T.loadDevice(makeState({ q1: 0 }), { banks: [bankA] });
 T.setCode(SYNC_CODE);
 await T.syncDo('push', { silent: true });
+check('读取失败后不会继续写入', requests === 1);
 check('记录了错误', /network down/.test(T.getSyncCfg().lastError || ''), T.getSyncCfg().lastError);
 check('本地状态完好', T.getState().answers.q1 === 0);
 

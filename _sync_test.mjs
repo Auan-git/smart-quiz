@@ -1,15 +1,7 @@
-// 测试进度同步：加密往返 / 错码拒绝 / 多端合并语义（复用 index.html 中的实现）
-import { readFileSync } from 'fs';
+// 测试进度同步：加密往返 / 错码拒绝 / 多端合并语义（复用 应用脚本中的实现）
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+import { script, grab } from './tests/source.mjs';
 
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
 
 const SYNC_SALT = script.match(/const SYNC_SALT = '([^']+)'/)[1];
 
@@ -32,6 +24,8 @@ ${grab('getSyncKey')}
 ${grab('hashSyncCode')}
 ${grab('encryptSyncPayload')}
 ${grab('decryptSyncPayload')}
+${grab('buildSettingsPayload')}
+${grab('applySettingsPayload')}
 ${grab('buildSyncPayload')}
 ${grab('mergeMaps')}
 ${grab('mergeHistory')}
@@ -59,7 +53,7 @@ const payload = { v: 1, updatedAt: 123, state: { answers: { q1: 0, q2: 3 }, them
 const c1 = S.normalizeSyncCode('XK3M-9F2A-77QP-22ZZ');
 const enc = await S.encryptSyncPayload(payload, c1);
 check('密文格式 v1.iv.ct', /^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/.test(enc));
-check('密文不含明文字段', !enc.includes('answers') && !enc.includes('q1'));
+check('密文不含明文字段', !Buffer.from(enc.split('.')[2], 'base64').includes('"answers":'));
 const dec = await S.decryptSyncPayload(enc, c1);
 check('同码解密还原', JSON.stringify(dec) === JSON.stringify(payload));
 check('大小写/分隔符不同的同一码也能解', JSON.stringify(await S.decryptSyncPayload(enc, 'xk3m9f2a77qp22zz')) === JSON.stringify(payload));

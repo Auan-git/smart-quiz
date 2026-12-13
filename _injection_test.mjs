@@ -1,15 +1,7 @@
 // 安全与同名分组测试：XSS 注入面 / id 消毒 / 同名分组按下标选中
 // 运行：node _injection_test.mjs
-import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
+import { grab } from './tests/source.mjs';
 
 const els = {};
 const mkEl = () => ({

@@ -1,15 +1,7 @@
 // 题目导航测试：顺序练习跨题型跳转、完成页触发、考试停卷
 // 运行：node _nav_test.mjs
-import { readFileSync } from 'fs';
 
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  const m = script.match(re);
-  if (!m) throw new Error('function not found: ' + name);
-  return m[0];
-};
+import { grab } from './tests/source.mjs';
 
 globalThis.practiceMode = 'sequential';
 globalThis.currentMode = 'all';

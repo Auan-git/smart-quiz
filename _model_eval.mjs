@@ -5,13 +5,8 @@ import { readFileSync } from 'fs';
 const API = 'https://token-plan-cn.xiaomimimo.com/v1/chat/completions';
 const KEY = process.env.QUIZ_API_KEY || '';   // API Key 不入库：由环境变量注入
 
-// ---- 复用 index.html 中的实现 ----
-const html = readFileSync('index.html', 'utf-8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const grab = (name) => {
-  const re = new RegExp(`(async\\s+)?function ${name}\\([^)]*\\)\\s*\\{[\\s\\S]*?\\n\\}`, 'm');
-  return script.match(re)[0];
-};
+// ---- 复用 应用脚本中的实现 ----
+import { script, grab } from './tests/source.mjs';
 const PARSE_SYSTEM_PROMPT = script.match(/const PARSE_SYSTEM_PROMPT = `([\s\S]*?)`;/)[1];
 const settings = { apiBase: 'https://token-plan-cn.xiaomimimo.com/v1', apiKey: KEY, model: '' };
 const code = `
